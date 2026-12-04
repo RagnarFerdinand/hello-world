@@ -1,0 +1,50 @@
+{
+  "name": "faktakoll",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Lokalt webbläsartillägg som faktagranskar text som användaren själv markerar.",
+  "license": "MIT",
+  "type": "module",
+  "engines": {
+    "node": ">=22.12"
+  },
+  "scripts": {
+    "build": "node scripts/build.mjs",
+    "build:proxy": "node scripts/build-proxy.mjs",
+    "proxy": "node scripts/build-proxy.mjs && node --env-file-if-exists=.env dist-proxy/main.mjs",
+    "package": "node scripts/build.mjs && node scripts/package.mjs",
+    "typecheck": "tsc --noEmit",
+    "lint": "eslint . --max-warnings 0",
+    "format": "prettier --write .",
+    "format:check": "prettier --check .",
+    "test": "vitest run",
+    "test:unit": "vitest run --project unit",
+    "test:integration": "vitest run --project integration",
+    "test:e2e": "node scripts/build.mjs && playwright test --trace off",
+    "test:e2e:gesture": "node scripts/build.mjs && xvfb-run -a -s \"-screen 0 1280x1024x24\" playwright test --config playwright.gesture.config.ts --trace off",
+    "test:manifest": "node scripts/build.mjs && node scripts/validate-manifest.mjs",
+    "audit:security": "node scripts/build.mjs && node scripts/security-audit.mjs",
+    "audit:deps": "npm audit --audit-level=low",
+    "verify": "npm run typecheck && npm run lint && npm run format:check && npm run test:unit && npm run test:integration && npm run build && npm run build:proxy && npm run test:manifest && npm run audit:security && npm run test:e2e && npm run package && npm run audit:deps"
+  },
+  "dependencies": {
+    "@anthropic-ai/sdk": "1.17.0",
+    "valibot": "1.5.0"
+  },
+  "devDependencies": {
+    "@axe-core/playwright": "4.14.1",
+    "@eslint/js": "10.0.1",
+    "@playwright/test": "1.63.0",
+    "@types/chrome": "0.3.9",
+    "@types/node": "22.20.7",
+    "esbuild": "0.28.2",
+    "eslint": "10.16.0",
+    "globals": "17.15.0",
+    "jsdom": "31.0.1",
+    "playwright-core": "1.63.0",
+    "prettier": "3.10.2",
+    "typescript": "6.0.3",
+    "typescript-eslint": "8.74.0",
+    "vitest": "5.1.2"
+  }
+}

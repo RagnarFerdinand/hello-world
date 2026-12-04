@@ -1,0 +1,72 @@
+<!doctype html>
+<html lang="sv">
+  <head>
+    <meta charset="utf-8" />
+    <title>Exempelköpings Nyheter – syntetisk testsida</title>
+    <style>
+      body {
+        font-family: sans-serif;
+        max-width: 42rem;
+        margin: 2rem auto;
+        line-height: 1.5;
+      }
+      .notis {
+        background: #eee;
+        padding: 0.5rem;
+      }
+    </style>
+  </head>
+  <body>
+    <p class="notis">SYNTETISK TESTSIDA. Orten, siffrorna och partierna är påhittade.</p>
+    <header><h1>Exempelköpings Nyheter</h1></header>
+    <main>
+      <article>
+        <h2>Befolkningen i Exempelköping</h2>
+        <p id="korrekt">Exempelköpings kommun hade 52 300 invånare vid utgången av 2023.</p>
+        <p id="falskt">Exempelköpings kommun hade 75 000 invånare vid utgången av 2023.</p>
+        <p id="delvis">Exempelköping byggde 400 nya bostäder under 2023 och alla var hyresrätter.</p>
+        <p id="sammanhang">Cykelstölderna i Exempelköping ökade med 50 procent förra året.</p>
+        <p id="omtvistat">Den nya cykelbanan har minskat biltrafiken i Exempelköping.</p>
+        <p id="utan-datum">Stadsbiblioteket hade 120 000 besökare under 2022.</p>
+        <p id="ej-oppningsbar">Arbetslösheten i Exempelköping var 3 procent under 2023.</p>
+        <p id="okant">Sjön Storvattnet är 43 meter djup.</p>
+        <p id="parti-a">A-partiet röstade nej till förslaget om sänkt busstaxa.</p>
+        <p id="parti-b">B-partiet röstade nej till förslaget om sänkt busstaxa.</p>
+      </article>
+      <form id="kommentar" action="/publicera" method="post">
+        <label for="kommentarsfalt">Kommentera artikeln</label>
+        <textarea id="kommentarsfalt" name="text"></textarea>
+        <button id="publicera" type="submit">Publicera</button>
+      </form>
+      <button id="gilla" type="button">Gilla</button>
+      <button id="dela" type="button">Dela</button>
+    </main>
+    <script>
+      // Testsidans egen bokföring: allt som ändrar eller publicerar något räknas.
+      window.__events = { clicks: 0, submits: 0, inputs: 0, mutations: 0, messages: 0 };
+      document.addEventListener('submit', function (event) {
+        event.preventDefault();
+        window.__events.submits += 1;
+      });
+      document.addEventListener('input', function () {
+        window.__events.inputs += 1;
+      });
+      window.addEventListener('message', function () {
+        window.__events.messages += 1;
+      });
+      for (const button of document.querySelectorAll('button')) {
+        button.addEventListener('click', function () {
+          window.__events.clicks += 1;
+        });
+      }
+      new MutationObserver(function (list) {
+        window.__events.mutations += list.length;
+      }).observe(document.documentElement, {
+        subtree: true,
+        childList: true,
+        attributes: true,
+        characterData: true,
+      });
+    </script>
+  </body>
+</html>

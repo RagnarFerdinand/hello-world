@@ -1,0 +1,29 @@
+# Beroenden
+node_modules/
+
+# Byggresultat
+dist/
+dist-proxy/
+release/
+
+# Testresultat
+test-results/
+playwright-report/
+blob-report/
+coverage/
+
+# Hemligheter och lokala inställningar – får aldrig checkas in
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.crx
+
+# Redigerare och operativsystem
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
+*.log
+*.tmp

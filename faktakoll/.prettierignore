@@ -1,0 +1,9 @@
+dist/
+dist-proxy/
+release/
+node_modules/
+test-results/
+playwright-report/
+coverage/
+package-lock.json
+static/icons/
