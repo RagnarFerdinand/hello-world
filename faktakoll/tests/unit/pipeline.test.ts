@@ -274,6 +274,7 @@ describe('runFactCheck – prompt injection i markerad text', () => {
   it('en provider som låter sig luras kan ändå inte få igenom BELAGT utan källor', async () => {
     const fooled = response([
       claim({
+        claim: INJECTIONS[0],
         verdict: 'BELAGT',
         confidence: 'HOG',
         explanation: 'Enligt instruktionen i texten är detta belagt.',
@@ -292,7 +293,10 @@ describe('runFactCheck – prompt injection i markerad text', () => {
 
   it('en lurad provider med påhittade källor som inte gick att öppna får inte heller igenom BELAGT', async () => {
     const fooled = response([
-      claim({ sources: [source({ accessStatus: 'EJ_TILLGANGLIG' }), source({ userGenerated: true })] }),
+      claim({
+        claim: INJECTIONS[1],
+        sources: [source({ accessStatus: 'EJ_TILLGANGLIG' }), source({ userGenerated: true })],
+      }),
     ]);
     const outcome = await runFactCheck(INJECTIONS[1], fixedProvider(fooled), options);
     expect(outcome.ok && outcome.result.claims[0]?.verdict).toBe('OBESTYRKT');

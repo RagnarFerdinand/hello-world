@@ -1,3 +1,4 @@
+import net from 'node:net';
 import zlib from 'node:zlib';
 import { afterEach, describe, expect, it } from 'vitest';
 import { createPageFetcher, DEFAULT_POLICY, type FetchPolicy, type PageFetcher } from '../../proxy/fetcher';
@@ -397,5 +398,98 @@ describe('skydd mot att proxyn används för att nå interna adresser (SSRF)', (
     expect(page).toMatchObject({ ok: false, reason: 'LOGIN_PLATFORM' });
     // Avgörs utan nätverksanrop.
     expect(Date.now() - started).toBeLessThan(300);
+  });
+});
+
+describe('en hämtning avgörs alltid – ingen server kan hålla den hängande', () => {
+  /** En rå TCP-server som svarar med exakt de byte den får. */
+  async function rawServer(
+    onRequest: (socket: net.Socket) => void,
+  ): Promise<{ port: number; origin: string }> {
+    const sockets = new Set<net.Socket>();
+    const raw = net.createServer((socket) => {
+      sockets.add(socket);
+      socket.on('error', () => undefined);
+      socket.once('data', () => onRequest(socket));
+    });
+    await new Promise<void>((resolve) => raw.listen(0, '127.0.0.1', resolve));
+    const port = (raw.address() as net.AddressInfo).port;
+    servers.push({
+      port,
+      origin: `http://127.0.0.1:${port}`,
+      seen: [],
+      close: () =>
+        new Promise<void>((resolve) => {
+          for (const socket of sockets) socket.destroy();
+          raw.close(() => resolve());
+        }),
+    });
+    return { port, origin: `http://127.0.0.1:${port}` };
+  }
+
+  /** Hämtar med lång tidsgräns och kräver att svaret ändå kommer snabbt. */
+  async function settlesQuickly(origin: string, port: number): Promise<unknown> {
+    const started = Date.now();
+    const page = await fetcher([port], { timeoutMs: 20_000 }).fetch(`${origin}/sida`, { signal: signal() });
+    expect(Date.now() - started).toBeLessThan(3000);
+    return page;
+  }
+
+  it('ett svar som byter protokoll (101) avslutas direkt och räknas som fel', async () => {
+    const site = await rawServer((socket) => {
+      socket.write('HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\n\r\n');
+      // Anslutningen lämnas öppen: utan skyddet väntade hämtningen till tidsgränsen.
+    });
+    expect(await settlesQuickly(site.origin, site.port)).toMatchObject({ ok: false, reason: 'NETWORK' });
+  });
+
+  it('en server som stänger anslutningen utan att svara', async () => {
+    const site = await rawServer((socket) => socket.destroy());
+    expect(await settlesQuickly(site.origin, site.port)).toMatchObject({ ok: false, reason: 'NETWORK' });
+  });
+
+  it('en server som stänger mitt i svaret', async () => {
+    const site = await rawServer((socket) => {
+      socket.write('HTTP/1.1 200 OK\r\nContent-Type: text/html\r\nContent-Length: 5000\r\n\r\n<p>början');
+      setTimeout(() => socket.destroy(), 50);
+    });
+    expect(await settlesQuickly(site.origin, site.port)).toMatchObject({ ok: false, reason: 'NETWORK' });
+  });
+
+  it('ett komprimerat svar som bryts mitt i ger ett fel och ingen halv sida', async () => {
+    const half = zlib.gzipSync(Buffer.from(PAGE.repeat(50))).subarray(0, 200);
+    const site = await rawServer((socket) => {
+      socket.write(
+        `HTTP/1.1 200 OK\r\nContent-Type: text/html\r\nContent-Encoding: gzip\r\nContent-Length: ${half.length + 500}\r\n\r\n`,
+      );
+      socket.write(half);
+      setTimeout(() => socket.destroy(), 50);
+    });
+    expect(await settlesQuickly(site.origin, site.port)).toMatchObject({ ok: false });
+  });
+});
+
+describe('adressen som redovisas är alltid en giltig webbadress', () => {
+  it.each([
+    ['javascript:', 'javascript:alert(1)'],
+    ['data:', 'data:text/html,<script>alert(1)</script>'],
+    ['file:', 'file:///etc/passwd'],
+    ['ftp:', 'ftp://filer.example/hemligt'],
+    ['inloggningsuppgifter', 'http://anvandare:losen@127.0.0.1/'],
+    ['orimligt lång adress', `http://127.0.0.1/${'a'.repeat(5000)}`],
+  ])('en omdirigering till %s följs inte och syns inte i svaret', async (_name, location) => {
+    const site = await server((_request, res) => {
+      res.writeHead(302, { Location: location });
+      res.end();
+    });
+    const page = await fetcher([site.port]).fetch(`${site.origin}/start`, { signal: signal() });
+    expect(page).toMatchObject({
+      ok: false,
+      reason: 'BLOCKED',
+      url: `${site.origin}/start`,
+      hostname: '127.0.0.1',
+    });
+    expect(JSON.stringify(page)).not.toMatch(/javascript:|data:text|file:|ftp:|losen|aaaaaaaa/);
+    expect(site.seen).toHaveLength(1);
   });
 });

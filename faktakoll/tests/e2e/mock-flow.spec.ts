@@ -172,13 +172,13 @@ test.describe('demoläge: från markering till faktaruta', () => {
       ]),
     );
     expect(rows).toEqual([
-      ['Påstående 1 av 4', SV.correct, 'BELAGT'],
-      ['Påstående 2 av 4', SV.opinion, 'INTE_KONTROLLERBART'],
-      ['Påstående 3 av 4', SV.missingContext, 'MISSVISANDE_UTAN_SAMMANHANG'],
-      ['Påstående 4 av 4', SV.rhetoricalQuestion, 'INTE_KONTROLLERBART'],
+      ['Uttalande 1 av 4', SV.correct, 'BELAGT'],
+      ['Uttalande 2 av 4', SV.opinion, 'INTE_KONTROLLERBART'],
+      ['Uttalande 3 av 4', SV.missingContext, 'MISSVISANDE_UTAN_SAMMANHANG'],
+      ['Uttalande 4 av 4', SV.rhetoricalQuestion, 'INTE_KONTROLLERBART'],
     ]);
     // Åsikten märks som åsikt och får inga källor eller ”belägg”.
-    await expect(claims(panel).nth(1).locator('.kind-tag')).toHaveText(sv.kind.ASIKT);
+    await expect(claims(panel).nth(1).locator('.kind-tag')).toHaveText(`${sv.labelKind}: ${sv.kind.ASIKT}`);
     await expect(claims(panel).nth(1).locator('ol.sources')).toHaveCount(0);
     // Varje faktaruta har egna knappar.
     await expect(panel.getByRole('button', { name: sv.copy })).toHaveCount(4);
@@ -242,13 +242,19 @@ test.describe('knapparna i faktarutan', () => {
     await expect(toggle).toHaveAttribute('aria-expanded', 'false');
     await expect(box.locator('.more')).toBeHidden();
     await expect(box.locator('.source-more').first()).toBeHidden();
+    // Vad etiketten betyder, och att den är maskinell, syns utan att fälla ut något.
+    await expect(box.locator('.verdict-help')).toBeVisible();
+    await expect(box.locator('.verdict-help')).toContainText(sv.verdictHelp.BELAGT);
+    await expect(box.locator('.verdict-help')).toContainText(sv.machineBadge);
 
     await toggle.click();
     await expect(box.getByRole('button', { name: sv.showLess })).toHaveAttribute('aria-expanded', 'true');
     await expect(box.locator('.more')).toBeVisible();
-    await expect(box.locator('.more')).toContainText(sv.verdictHelp.BELAGT);
     await expect(box.locator('.source-more').first()).toBeVisible();
-    await expect(box.locator('.source-more').first()).toContainText(sv.stance.STODER);
+    // Källtyp och hållning står alltid synliga på källraden; under "Visa mer" finns roll och utdrag.
+    await expect(box.locator('.sources li').first()).toContainText(sv.stance.STODER);
+    await expect(box.locator('.sources li').first()).toContainText(sv.stanceCaveat);
+    await expect(box.locator('.source-more').first()).toContainText(sv.publisherFromPage);
     await expect(box.locator('.source-quote').first()).not.toBeEmpty();
 
     await box.getByRole('button', { name: sv.showLess }).click();
@@ -298,6 +304,27 @@ test.describe('knapparna i faktarutan', () => {
     expect(guard.external).toEqual([]);
   });
 
+  test('att resultatet är maskinellt framtaget står överst, och sidhuvudet skymmer inget', async ({
+    context,
+  }) => {
+    const panel = await factCheck(context, MULTI_SV);
+    await expect(claims(panel)).toHaveCount(4);
+    const notice = panel.locator('.banner-machine');
+    await expect(notice).toHaveText(sv.machineNotice);
+    const noticeTop = (await notice.boundingBox())?.y ?? Infinity;
+    const firstClaimTop = (await claims(panel).first().boundingBox())?.y ?? -Infinity;
+    expect(noticeTop).toBeLessThan(firstClaimTop);
+    for (const claim of await claims(panel).all()) {
+      await expect(claim.locator('.verdict-help')).toContainText(sv.machineBadge);
+    }
+    // Sidhuvudet följer inte med när man rullar – annars täcker det innehållet i en smal panel.
+    expect(await panel.locator('.top').evaluate((node) => getComputedStyle(node).position)).not.toBe(
+      'sticky',
+    );
+    // Resultatet är märkt med sitt språk.
+    await expect(panel.locator('.result')).toHaveAttribute('lang', 'sv');
+  });
+
   test('”Rensa” tar bort resultatet', async ({ context }) => {
     const panel = await factCheck(context, SV.correct);
     await expect(claims(panel)).toHaveCount(1);
@@ -305,7 +332,10 @@ test.describe('knapparna i faktarutan', () => {
     await expect(claims(panel)).toHaveCount(0);
     await expect(panel.locator('#view h2')).toHaveText(sv.idleTitle);
     await expect(panel.locator('#status')).toHaveText(sv.cleared);
-    await expect(panel.locator('#view')).not.toContainText('Exempelköping');
+    // Varken påståendet eller dess uppgifter finns kvar i vyn.
+    await expect(panel.locator('#view')).not.toContainText(SV.correct);
+    await expect(panel.locator('#view')).not.toContainText('52 300');
+    await expect(panel.locator('#view .claim, #view .sources, #view .banner-machine')).toHaveCount(0);
   });
 });
 

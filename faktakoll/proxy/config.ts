@@ -34,7 +34,9 @@ export class ConfigError extends Error {
   }
 }
 
-const ORIGIN = /^chrome-extension:\/\/[a-p]{32}$/;
+/** Formen på ett tilläggsursprung i Chromium. */
+export const EXTENSION_ORIGIN = /^chrome-extension:\/\/[a-p]{32}$/;
+const ORIGIN = EXTENSION_ORIGIN;
 const DOMAIN = /^(?=.{1,253}$)(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$/;
 
 function integer(env: NodeJS.ProcessEnv, name: string, fallback: number, min: number, max: number): number {
@@ -104,7 +106,7 @@ export function loadConfig(env: NodeJS.ProcessEnv): { config: ProxyConfig; warni
       fallbacks: fallbackRaw === 'on',
       maxSearches: integer(env, 'MAX_SEARCHES', 8, 1, 20),
       requestsPerMinute: integer(env, 'REQUESTS_PER_MINUTE', 6, 1, 120),
-      requestTimeoutMs: integer(env, 'REQUEST_TIMEOUT_SECONDS', 240, 10, 600) * 1000,
+      requestTimeoutMs: integer(env, 'REQUEST_TIMEOUT_SECONDS', 170, 10, 600) * 1000,
       fetchTimeoutMs: integer(env, 'FETCH_TIMEOUT_SECONDS', 10, 1, 60) * 1000,
       maxPagesPerClaim: integer(env, 'MAX_PAGES_PER_CLAIM', 3, 1, 4),
       maxPagesTotal: integer(env, 'MAX_PAGES_TOTAL', 10, 1, 20),

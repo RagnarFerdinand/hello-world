@@ -7,7 +7,8 @@ import type { PendingRequest } from '../core/types';
  *
  * Texten läggs i chrome.storage.session, som bara finns i minnet, aldrig
  * skrivs till disk och inte är åtkomlig för webbsidor eller content scripts.
- * Panelen raderar posten i samma stund som den hämtas.
+ * Panelen raderar posten när den hämtas, och service workern raderar den
+ * själv om ingen panel har hämtat den inom tidsgränsen.
  */
 export type StoredPending = PendingRequest;
 export type PendingTarget = StoredPending['target'];
@@ -32,6 +33,24 @@ export async function storePending(
 
 export async function clearPending(): Promise<void> {
   await chrome.storage.session.remove(PENDING_KEY);
+}
+
+/** Raderar posten bara om den fortfarande är den angivna – en nyare får ligga kvar. */
+export async function clearPendingIfId(id: string): Promise<void> {
+  const stored = await chrome.storage.session.get(PENDING_KEY);
+  const raw: unknown = stored[PENDING_KEY];
+  if (typeof raw === 'object' && raw !== null && (raw as { id?: unknown }).id === id) await clearPending();
+}
+
+/** Raderar en post som är ogiltig eller äldre än tidsgränsen. Körs när service workern startar. */
+export async function clearStalePending(now: number = Date.now()): Promise<void> {
+  const stored = await chrome.storage.session.get(PENDING_KEY);
+  const raw: unknown = stored[PENDING_KEY];
+  if (raw === undefined) return;
+  const pending = validate(PendingRequestSchema, raw);
+  if (!pending || now - pending.createdAt > LIMITS.pendingMaxAgeMs || pending.createdAt > now + 5000) {
+    await clearPending();
+  }
 }
 
 /**
@@ -60,6 +79,7 @@ export async function takePending(
   ) {
     return null;
   }
-  await clearPending();
+  // Radera bara den post som lästes: en nyare markering kan ha hunnit komma.
+  await clearPendingIfId(pending.id);
   return pending;
 }

@@ -1,5 +1,5 @@
 import { formatDateTime } from '../../core/dates';
-import { confidenceReasonText, explanationText, sourceDateText } from '../../core/format';
+import { confidenceReasonText, explanationText, sourceDateText, sourceKindText } from '../../core/format';
 import type {
   CheckedClaim,
   CheckedSource,
@@ -27,16 +27,28 @@ const VERDICT_ICON: Record<Verdict, string> = {
 const PROMINENT_NOTES: ReadonlySet<SystemNote> = new Set<SystemNote>([
   'NO_USABLE_SOURCES',
   'NO_INDEPENDENT_SUPPORT',
+  'NOT_CORROBORATED',
+  'NO_CONTEXT_SOURCE',
   'SOURCES_CONFLICT',
   'SINGLE_SOURCE',
   'UNDATED_SOURCES',
+  'STALE_SOURCES',
   'SOURCE_UNAVAILABLE',
+  'CLAIM_REPHRASED',
+  'CLAIM_NOT_IN_SELECTION',
   'PERSONAL_JUDGEMENT_REJECTED',
 ]);
 
 export interface ClaimHandlers {
-  onCopy(claim: CheckedClaim, button: HTMLButtonElement): void;
+  /** Kopierar faktarutan. Löser till true om det gick. */
+  onCopy(claim: CheckedClaim): Promise<boolean>;
   onReport(claim: CheckedClaim, button: HTMLButtonElement): void;
+}
+
+export interface ErrorActions {
+  /** Saknas när det inte finns någon text att försöka igen med. */
+  onRetry?: () => void;
+  onSettings: () => void;
 }
 
 function list(items: string[], m: Messages): HTMLElement {
@@ -51,10 +63,7 @@ function section(title: string, body: HTMLElement, className = ''): HTMLElement 
 function renderSource(source: CheckedSource, m: Messages): HTMLLIElement {
   const link = externalLink(source.url, source.title, m.opensNewTab);
   const unavailable = source.accessStatus === 'EJ_TILLGANGLIG';
-  const flags: string[] = [];
-  if (unavailable) flags.push(m.unavailable);
-  else if (!source.carrying) flags.push(m.notCarrying);
-  if (source.userGenerated) flags.push(m.userGenerated);
+  const weak = unavailable || !source.carrying || source.userGenerated;
 
   return el(
     'li',
@@ -70,18 +79,15 @@ function renderSource(source: CheckedSource, m: Messages): HTMLLIElement {
         time: formatDateTime(source.retrievedAt),
       })}`,
     ),
-    flags.length > 0 && el('span', { class: 'source-flag' }, flags.join(' · ')),
-    // En källa som inte kunde öppnas har inte lästs: då visas varken källtyp,
-    // roll eller hållning – ingenting sådant har kunnat kontrolleras.
+    // Källtyp och hållning visas alltid: utan dem går det inte att se om en
+    // källa talar för eller emot. En källa som inte kunde öppnas har inte
+    // lästs – då visas bara det, ingenting annat har kunnat kontrolleras.
+    el('span', { class: weak ? 'source-flag' : 'source-kind' }, sourceKindText(source, m)),
     !unavailable &&
       el(
         'div',
         { class: 'source-more', 'data-more': true, hidden: true },
-        el(
-          'span',
-          { class: 'source-meta' },
-          `${m.tier[source.tier]} · ${m.role[source.role]} · ${m.stance[source.stance]}`,
-        ),
+        el('span', { class: 'source-meta' }, `${m.role[source.role]} · ${m.publisherFromPage}`),
         source.quote !== null && el('q', { class: 'source-quote' }, source.quote),
       ),
   );
@@ -109,7 +115,13 @@ export function renderClaim(
       ' ',
       m.verdict[claim.verdict],
     ),
-    !factual && el('span', { class: 'kind-tag' }, m.kind[claim.kind]),
+    !factual &&
+      el(
+        'span',
+        { class: 'kind-tag' },
+        el('span', { class: 'visually-hidden' }, `${m.labelKind}: `),
+        m.kind[claim.kind],
+      ),
   );
 
   const prominent = claim.systemNotes
@@ -120,7 +132,6 @@ export function renderClaim(
   const more = el(
     'div',
     { class: 'more', id: moreId, hidden: true },
-    el('p', { class: 'muted' }, m.verdictHelp[claim.verdict]),
     claim.details !== null && section(m.labelDetails, el('p', { class: 'pre' }, claim.details)),
     claim.systemNotes.length > 0 &&
       section(
@@ -132,13 +143,15 @@ export function renderClaim(
       ),
   );
 
+  // Knapparna heter likadant i varje faktaruta; rubriken säger vilken de hör till.
   const toggle = el(
     'button',
-    { type: 'button', 'aria-expanded': 'false', 'aria-controls': moreId },
+    { type: 'button', 'aria-expanded': 'false', 'aria-controls': moreId, 'aria-describedby': headingId },
     m.showMore,
   );
-  const copy = el('button', { type: 'button' }, m.copy);
-  const report = el('button', { type: 'button' }, m.report);
+  const copy = el('button', { type: 'button', 'aria-describedby': headingId }, m.copy);
+  const report = el('button', { type: 'button', 'aria-describedby': headingId }, m.report);
+  const feedback = el('span', { class: 'action-feedback muted' });
 
   const article = el(
     'article',
@@ -151,6 +164,8 @@ export function renderClaim(
     el('h2', { id: headingId }, fill(m.claimHeading, { n: index + 1, total })),
     el('blockquote', { class: 'claim-text' }, claim.claim),
     verdictLine,
+    // Vad etiketten betyder, och att den är maskinell, står alltid intill den.
+    el('p', { class: 'verdict-help muted' }, `${m.verdictHelp[claim.verdict]} ${m.machineBadge}`),
     claim.originalVerdict !== null &&
       el('p', { class: 'adjusted' }, fill(m.adjusted, { from: m.verdict[claim.originalVerdict] })),
     el('p', { class: 'explanation' }, explanationText(claim, m)),
@@ -170,8 +185,8 @@ export function renderClaim(
       el('strong', {}, `${m.labelConfidence}: ${m.confidence[claim.confidence]}`),
       ` – ${confidenceReasonText(claim, m)}`,
     ),
+    el('div', { class: 'actions' }, toggle, copy, report, feedback),
     more,
-    el('div', { class: 'actions' }, toggle, copy, report),
   );
 
   toggle.addEventListener('click', () => {
@@ -181,7 +196,13 @@ export function renderClaim(
     more.hidden = !expand;
     for (const node of article.querySelectorAll<HTMLElement>('[data-more]')) node.hidden = !expand;
   });
-  copy.addEventListener('click', () => handlers.onCopy(claim, copy));
+  copy.addEventListener('click', () => {
+    feedback.textContent = '';
+    void handlers.onCopy(claim).then((ok) => {
+      feedback.textContent = ok ? m.copied : m.copyFailed;
+      feedback.classList.toggle('feedback-error', !ok);
+    });
+  });
   report.addEventListener('click', () => handlers.onReport(claim, report));
   return article;
 }
@@ -211,8 +232,10 @@ export function summaryText(result: FactCheckResult, m: Messages): string {
 export function renderResult(result: FactCheckResult, m: Messages, handlers: ClaimHandlers): HTMLElement {
   return el(
     'div',
-    { class: 'result' },
+    // Resultatet är skrivet på granskningens språk, även om gränssnittet byter.
+    { class: 'result', lang: result.language },
     el('p', { class: 'summary', id: 'result-summary', tabindex: '-1' }, summaryText(result, m)),
+    el('p', { class: 'banner banner-machine' }, m.machineNotice),
     result.provider.synthetic && el('p', { class: 'banner banner-demo' }, m.syntheticTag),
     result.notes.length > 0 &&
       el('ul', { class: 'notes' }, ...result.notes.map((note) => el('li', {}, noteText(note, m)))),
@@ -225,21 +248,39 @@ export function errorText(code: FactCheckErrorCode, status: number | undefined, 
   return fill(m.error[code], { status: status ?? '–' });
 }
 
-export function renderError(code: FactCheckErrorCode, status: number | undefined, m: Messages): HTMLElement {
+export function renderError(
+  code: FactCheckErrorCode,
+  status: number | undefined,
+  m: Messages,
+  actions?: ErrorActions,
+): HTMLElement {
+  const buttons: HTMLButtonElement[] = [];
+  if (actions?.onRetry) {
+    const retry = el('button', { type: 'button', class: 'primary' }, m.retry);
+    retry.addEventListener('click', actions.onRetry);
+    buttons.push(retry);
+  }
+  if (actions) {
+    const open = el('button', { type: 'button' }, m.settings);
+    open.addEventListener('click', actions.onSettings);
+    buttons.push(open);
+  }
   return el(
     'div',
     { class: 'error', role: 'alert' },
-    el('h2', {}, m.errorTitle),
+    el('h2', { id: 'error-title', tabindex: '-1' }, m.errorTitle),
     el('p', {}, errorText(code, status, m)),
+    buttons.length > 0 && el('div', { class: 'actions' }, ...buttons),
   );
 }
 
-export function renderIdle(m: Messages): HTMLElement {
+export function renderIdle(m: Messages, modeHelp = ''): HTMLElement {
   return el(
     'div',
     { class: 'idle' },
-    el('h2', {}, m.idleTitle),
+    el('h2', { id: 'idle-title', tabindex: '-1' }, m.idleTitle),
     el('p', {}, m.idleBody),
+    modeHelp !== '' && el('p', { id: 'mode-help' }, modeHelp),
     el('p', { class: 'muted' }, m.idlePrivacy),
   );
 }

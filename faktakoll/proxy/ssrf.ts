@@ -17,6 +17,7 @@ function isPublicIPv4(bytes: number[]): boolean {
   if (a === 0 || a === 10 || a === 127) return false; // "detta nät", privat, loopback
   if (a === 100 && b >= 64 && b <= 127) return false; // CGNAT
   if (a === 169 && b === 254) return false; // link-local, molnmetadata
+  if (a === 168 && b === 63 && c === 129) return false; // Azures interna plattformsadress
   if (a === 172 && b >= 16 && b <= 31) return false; // privat
   if (a === 192 && b === 168) return false; // privat
   if (a === 192 && b === 0 && (c === 0 || c === 2)) return false; // IETF, dokumentation
@@ -73,6 +74,10 @@ function isPublicIPv6(groups: number[]): boolean {
   if (g0 === 0x2002) return isPublicIPv4(embeddedIPv4(groups, 1)); // 6to4
   if ((g0 & 0xfe00) === 0xfc00) return false; // unik lokal fc00::/7
   if ((g0 & 0xffc0) === 0xfe80) return false; // link-local fe80::/10
+  if ((g0 & 0xffc0) === 0xfec0) return false; // utgången site-local fec0::/10
+  if (g0 === 0 && g1 === 0 && g2 === 0 && g3 === 0 && g4 === 0xffff && g5 === 0) {
+    return isPublicIPv4(embeddedIPv4(groups, 6)); // IPv4-översatt ::ffff:0:0/96
+  }
   if ((g0 & 0xff00) === 0xff00) return false; // multicast
   if (g0 === 0x2001 && g1 === 0x0db8) return false; // dokumentation
   if (g0 === 0x2001 && g1 === 0) return false; // Teredo

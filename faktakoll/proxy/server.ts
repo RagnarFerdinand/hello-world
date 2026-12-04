@@ -13,6 +13,7 @@ import http from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { SCHEMA_VERSION } from '../src/core/limits';
 import { FactCheckRequestSchema, validate } from '../src/core/schema';
+import { EXTENSION_ORIGIN } from './config';
 import type { PageFetcher } from './fetcher';
 import { BackendError, type BackendErrorCode, type LlmBackend } from './llm/backend';
 import { runProxyFactCheck, type PipelineConfig, type PipelineStats } from './pipeline';
@@ -157,7 +158,26 @@ export function createProxyServer(deps: ServerDeps): http.Server {
     const originHeader = request.headers.origin;
     const origin = typeof originHeader === 'string' && allowed.has(originHeader) ? originHeader : null;
     if (!origin) {
-      log({ event: 'rejected', reason: 'origin', status: fail(response, 'FORBIDDEN_ORIGIN', null) });
+      // Ett tillägg som inte står i ALLOWED_ORIGINS får ett läsbart nej. Utan
+      // CORS-huvud ser tillägget bara ett nätverksfel, och användaren får veta
+      // att proxyn "inte går att nå" i stället för vad som faktiskt är fel.
+      // Inget arbete utförs, kroppen läses inte och bara felkoden lämnas ut.
+      // Webbsidor (http/https-ursprung) får aldrig något CORS-huvud.
+      const readable =
+        typeof originHeader === 'string' && EXTENSION_ORIGIN.test(originHeader) ? originHeader : null;
+      if (readable && request.method === 'OPTIONS') {
+        // Förhandsfrågan släpps igenom så att den riktiga förfrågan skickas och får sitt 403.
+        send(response, 204, null, readable, {
+          'Access-Control-Allow-Methods': 'GET, POST',
+          'Access-Control-Allow-Headers': 'content-type',
+          ...(request.headers['access-control-request-private-network'] === 'true'
+            ? { 'Access-Control-Allow-Private-Network': 'true' }
+            : {}),
+        });
+        log({ event: 'rejected', reason: 'origin', status: 204 });
+        return;
+      }
+      log({ event: 'rejected', reason: 'origin', status: fail(response, 'FORBIDDEN_ORIGIN', readable) });
       return;
     }
 
@@ -248,11 +268,16 @@ export function createProxyServer(deps: ServerDeps): http.Server {
       });
 
       try {
-        const { response: result, stats } = await runProxyFactCheck(
-          parsed,
-          { backend, fetcher, config: config.pipeline, now },
-          signal,
-        );
+        // Kapplöpning mot signalen: även om något i kedjan skulle strunta i den
+        // släpps platsen (running) när tiden är ute eller användaren avbryter.
+        const work = runProxyFactCheck(parsed, { backend, fetcher, config: config.pipeline, now }, signal);
+        work.catch(() => undefined);
+        const stopped = new Promise<never>((_resolve, reject) => {
+          const onAbort = (): void => reject(new BackendError('ABORTED'));
+          if (signal.aborted) onAbort();
+          else signal.addEventListener('abort', onAbort, { once: true });
+        });
+        const { response: result, stats } = await Promise.race([work, stopped]);
         send(response, 200, result, origin);
         finish(200, undefined, stats);
       } catch (error) {

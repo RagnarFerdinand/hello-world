@@ -5,6 +5,7 @@
   --text: #1a1c1f;
   --muted: #4d545c;
   --border: #c4c9d0;
+  --control-border: #6b7280;
   --accent: #0b5cad;
   --accent-text: #ffffff;
   --focus: #0b5cad;
@@ -27,6 +28,7 @@
     --text: #eceef1;
     --muted: #b3bac3;
     --border: #4a515a;
+    --control-border: #8b939e;
     --accent: #8ec1ff;
     --accent-text: #0b1b2e;
     --focus: #8ec1ff;
@@ -97,7 +99,7 @@ a {
 button {
   min-height: 2.25rem;
   padding: 0.375rem 0.75rem;
-  border: 1px solid var(--border);
+  border: 1px solid var(--control-border);
   border-radius: 0.375rem;
   background: var(--surface);
   color: var(--text);
@@ -139,10 +141,9 @@ button.primary {
   white-space: pre-wrap;
 }
 
+/* Sidhuvudet rullar med innehållet: en fast rad skulle täcka faktarutan vid
+   förstoring och i en smal sidopanel. */
 .top {
-  position: sticky;
-  top: 0;
-  z-index: 1;
   padding: 0.75rem 0 0.5rem;
   border-bottom: 1px solid var(--border);
   background: var(--bg);
@@ -165,6 +166,7 @@ button.primary {
   display: inline-block;
   margin: 0.5rem 0 0;
   padding: 0.125rem 0.5rem;
+  border: 1px solid transparent;
   border-radius: 0.25rem;
   background: var(--neutral-bg);
   color: var(--neutral-fg);
@@ -172,18 +174,49 @@ button.primary {
   font-weight: 600;
 }
 
-.mode[data-mode='mock'],
-.banner-demo {
-  background: var(--demo-bg);
-  color: var(--demo-fg);
-}
-
 .banner {
   padding: 0.5rem 0.625rem;
+  border: 1px solid transparent;
   border-radius: 0.375rem;
   background: var(--warn-bg);
   color: var(--warn-fg);
   font-size: 0.875rem;
+}
+
+.mode[data-mode='mock'],
+.banner.banner-demo {
+  background: var(--demo-bg);
+  color: var(--demo-fg);
+}
+
+.banner.banner-machine {
+  background: var(--neutral-bg);
+  color: var(--neutral-fg);
+  font-weight: 600;
+}
+
+.verdict-help {
+  margin: 0.25rem 0 0.5rem;
+}
+
+.source-kind {
+  display: block;
+  font-size: 0.8125rem;
+}
+
+.action-feedback {
+  font-size: 0.875rem;
+}
+
+.action-feedback.feedback-error {
+  color: var(--bad-fg);
+  font-weight: 600;
+}
+
+.preview {
+  max-height: 12rem;
+  overflow: auto;
+  white-space: pre-wrap;
 }
 
 main {
@@ -207,8 +240,17 @@ main {
   border-color: var(--bad-fg);
 }
 
+/* Felmeddelanden vid ett fält är ren text – ingen ruta, och ingenting alls när de är tomma. */
 p.error {
+  margin: 0.25rem 0;
+  padding: 0;
+  border: 0;
+  background: none;
   color: var(--bad-fg);
+}
+
+p.error:empty {
+  display: none;
 }
 
 .summary {
@@ -391,7 +433,7 @@ textarea {
   max-width: 100%;
   margin-top: 0.25rem;
   padding: 0.375rem 0.5rem;
-  border: 1px solid var(--border);
+  border: 1px solid var(--control-border);
   border-radius: 0.375rem;
   background: var(--bg);
   color: var(--text);

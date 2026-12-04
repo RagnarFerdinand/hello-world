@@ -1,6 +1,6 @@
 import type http from 'node:http';
 import net from 'node:net';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { BackendError, type BackendErrorCode } from '../../proxy/llm/backend';
 import { createProxyServer, type LogEvent, type ServerConfig } from '../../proxy/server';
 import { SCHEMA_VERSION } from '../../src/core/limits';
@@ -31,12 +31,17 @@ import {
 const ORIGIN = 'chrome-extension://abcdefghijklmnopabcdefghijklmnop';
 const OTHER_EXTENSION = 'chrome-extension://ponmlkjihgfedcbaponmlkjihgfedcba';
 const CANARY = 'KANARIEFÅGEL-7731';
-const TEXT = `Exempelköpings kommun hade 52 300 invånare vid utgången av 2023. ${CANARY}`;
+const CLAIM = 'Exempelköpings kommun hade 52 300 invånare vid utgången av 2023.';
+const TEXT = `${CLAIM} ${CANARY}`;
 const URL_A = 'https://statistik.example/befolkning-2023';
 const URL_B = 'https://tidning.example/nyheter/befolkning';
 const PAGE =
   'Folkmängden i Exempelköpings kommun uppgick den 31 december 2023 till 52 300 personer enligt registret.';
 const QUOTE = 'uppgick den 31 december 2023 till 52 300 personer';
+// En annan sida med egen formulering – två sidor med samma text vore en och samma källa.
+const PAGE_B =
+  'Vid årsskiftet 2023/2024 bodde 52 300 personer i Exempelköpings kommun, skriver den syntetiska tidningen.';
+const QUOTE_B = 'bodde 52 300 personer i Exempelköpings kommun';
 
 interface Running {
   port: number;
@@ -52,8 +57,8 @@ afterEach(async () => {
 
 function goodBackend(): FakeBackend {
   return fakeBackend({
-    discover: discovery([{ claim: TEXT, urls: [URL_A, URL_B] }]),
-    assess: { assessments: [assessment('c1', { sources: [cite('c1-s1', QUOTE), cite('c1-s2', QUOTE)] })] },
+    discover: discovery([{ claim: CLAIM, urls: [URL_A, URL_B] }]),
+    assess: { assessments: [assessment('c1', { sources: [cite('c1-s1', QUOTE), cite('c1-s2', QUOTE_B)] })] },
   });
 }
 
@@ -71,7 +76,7 @@ async function start(
       ...config,
     },
     backend,
-    fetcher: fakeFetcher({ [URL_A]: opened(URL_A, PAGE), [URL_B]: opened(URL_B, PAGE) }),
+    fetcher: fakeFetcher({ [URL_A]: opened(URL_A, PAGE), [URL_B]: opened(URL_B, PAGE_B) }),
     log: (event) => logs.push(event),
     now,
   });
@@ -124,6 +129,27 @@ describe('vem får anropa proxyn', () => {
     },
   );
 
+  it('fel värdnamn avvisas även med rätt port – så ser ett riktigt rebinding-anrop ut', async () => {
+    const { port, backend } = await start();
+    for (const host of [
+      `evil.example:${port}`,
+      `localhost.evil.example:${port}`,
+      `127.0.0.1.evil.example:${port}`,
+      `evil.example.127.0.0.1.nip.example:${port}`,
+      `LOCALHOST.:${port}`,
+      `127.0.0.1:${port}:${port}`,
+      `127.0.0.1:${port} evil.example`,
+      `0.0.0.0:${port}`,
+      `[::1]:${port}`,
+    ]) {
+      const response = await post(port, body(), { headers: { Host: host } });
+      expect(response.status, host).toBeGreaterThanOrEqual(400);
+      expect(response.status, host).not.toBe(429);
+      if (response.status === 403) expect(errorCode(response), host).toBe('FORBIDDEN_HOST');
+    }
+    expect(backend.discoverInputs).toHaveLength(0);
+  });
+
   it('anrop helt utan Host-huvud behandlas aldrig', async () => {
     const { port, backend } = await start();
     const raw = (httpVersion: string): Promise<string> =>
@@ -153,7 +179,6 @@ describe('vem får anropa proxyn', () => {
 
   it.each([
     ['en vanlig webbsida', 'https://evil.example'],
-    ['ett annat tillägg', OTHER_EXTENSION],
     ['null', 'null'],
     ['lokal webbsida', 'http://localhost:3000'],
     ['nästan rätt', `${ORIGIN}.evil.example`],
@@ -167,6 +192,40 @@ describe('vem får anropa proxyn', () => {
     expect(response.headers['access-control-allow-origin']).toBeUndefined();
     expect(backend.discoverInputs).toHaveLength(0);
   });
+
+  it('ett annat tillägg avvisas, men får ett svar det kan läsa – så att felet går att förklara', async () => {
+    const { port, backend } = await start();
+    const response = await post(port, body(), { headers: { Origin: OTHER_EXTENSION } });
+    expect(response.status).toBe(403);
+    expect(errorCode(response)).toBe('FORBIDDEN_ORIGIN');
+    // Svaret innehåller bara felkoden. Att det går att läsa ger inget tillträde:
+    // ingen granskning startas och inget annat än felet lämnas ut.
+    expect(response.headers['access-control-allow-origin']).toBe(OTHER_EXTENSION);
+    expect(response.headers['access-control-allow-credentials']).toBeUndefined();
+    expect(JSON.parse(response.body)).toEqual({ error: { code: 'FORBIDDEN_ORIGIN' } });
+    expect(backend.discoverInputs).toHaveLength(0);
+    const health = await rawRequest(port, {
+      path: '/v1/health',
+      headers: { Host: `127.0.0.1:${port}`, Origin: OTHER_EXTENSION },
+    });
+    expect(health.status).toBe(403);
+    expect(health.body).not.toMatch(/model|version|ok/i);
+  });
+
+  it.each([
+    ['för kort id', 'chrome-extension://abc'],
+    ['otillåtna tecken i id', 'chrome-extension://abcdefghijklmnopabcdefghijklmnoz'],
+    ['med sökväg', `${OTHER_EXTENSION}/sida.html`],
+    ['annat schema', 'moz-extension://ponmlkjihgfedcbaponmlkjihgfedcba'],
+  ])(
+    'det läsbara felsvaret ges bara till ursprung som ser ut som ett tillägg (%s)',
+    async (_name, origin) => {
+      const { port } = await start();
+      const response = await post(port, body(), { headers: { Origin: origin } });
+      expect(response.status).toBe(403);
+      expect(response.headers['access-control-allow-origin']).toBeUndefined();
+    },
+  );
 
   it('anrop utan Origin (t.ex. curl eller ett annat program) avvisas', async () => {
     const { port, backend } = await start();
@@ -218,6 +277,14 @@ describe('vem får anropa proxyn', () => {
     expect(denied.status).toBe(403);
     expect(denied.headers['access-control-allow-origin']).toBeUndefined();
     expect(denied.headers['access-control-allow-private-network']).toBeUndefined();
+
+    // Ett annat tillägg får förhandsfrågan besvarad enbart för att kunna läsa
+    // felkoden i det riktiga anropet – som fortfarande avvisas.
+    const other = await preflight(OTHER_EXTENSION);
+    expect(other.status).toBe(204);
+    expect(other.headers['access-control-allow-origin']).toBe(OTHER_EXTENSION);
+    expect(other.headers['access-control-allow-credentials']).toBeUndefined();
+    expect((await post(port, body(), { headers: { Origin: OTHER_EXTENSION } })).status).toBe(403);
     expect(backend.discoverInputs).toHaveLength(0);
   });
 });
@@ -409,6 +476,36 @@ describe('gränser som skyddar användarens API-konto', () => {
     // Ogiltiga anrop förbrukar inte kvoten, men kan heller inte kringgå den.
     expect((await post(port, 'trasig')).status).toBe(400);
     expect((await post(port)).status).toBe(429);
+  });
+
+  it('kvoten gäller per minut: äldre anrop räknas inte längre', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    try {
+      const { port } = await start(goodBackend(), { requestsPerMinute: 2 });
+      expect((await post(port)).status).toBe(200);
+      vi.setSystemTime(Date.now() + 30_000);
+      expect((await post(port)).status).toBe(200);
+      expect((await post(port)).status).toBe(429);
+      // 31 sekunder senare har det första anropet lämnat fönstret, men inte det andra.
+      vi.setSystemTime(Date.now() + 31_000);
+      expect((await post(port)).status).toBe(200);
+      expect((await post(port)).status).toBe(429);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('en språkmodell som aldrig svarar och struntar i avbrottet låser inte platsen', async () => {
+    const backend = fakeBackend({ discover: () => new Promise(() => undefined) });
+    const { port, logs } = await start(backend, { maxConcurrent: 1, requestTimeoutMs: 150 });
+    const first = await post(port);
+    expect(first.status).toBe(504);
+    expect(first.json).toEqual({ error: { code: 'UPSTREAM_TIMEOUT' } });
+    // Platsen är fri igen: nästa anrop släpps in (och får samma tidsgräns), inte 429.
+    const second = await post(port);
+    expect(second.status).toBe(504);
+    expect(backend.discoverInputs).toHaveLength(2);
+    expect(logs.map((entry) => entry.status)).toEqual([504, 504]);
   });
 
   it('högst ett visst antal samtidiga granskningar', async () => {

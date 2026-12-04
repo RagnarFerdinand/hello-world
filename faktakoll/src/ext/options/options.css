@@ -38,10 +38,6 @@ legend {
   grid-column: 2;
 }
 
-fieldset[disabled] {
-  opacity: 0.6;
-}
-
 code {
   padding: 0.0625rem 0.25rem;
   border-radius: 0.25rem;

@@ -13,7 +13,7 @@
  * Tillägget validerar sedan svaret mot sitt schema och tillämpar evidensreglerna.
  */
 import { SCHEMA_VERSION } from '../src/core/limits';
-import { validate } from '../src/core/schema';
+import { ProviderResponseSchema, validate } from '../src/core/schema';
 import { capLength, cleanInline, cleanText } from '../src/core/text';
 import type {
   FactCheckRequest,
@@ -21,6 +21,7 @@ import type {
   ProviderClaim,
   ProviderResponse,
   ProviderSource,
+  Stance,
   StatementKind,
 } from '../src/core/types';
 import { parseHttpUrl } from '../src/core/url';
@@ -28,7 +29,8 @@ import type { FailedPage, FetchedPage, OpenedPage, PageFetcher } from './fetcher
 import { quoteAppearsIn, selectRelevant } from './html';
 import { BackendError, type AssessmentInput, type LlmBackend } from './llm/backend';
 import { AssessmentSchema, DiscoverySchema, type Assessment } from './llm/schemas';
-import { confirmTier, isUgcPlatform } from './sources';
+import { containsSelection, hasNumbersMissingFrom, isDismissedOnPage, isReportedSpeech } from './evidence';
+import { confirmRole, confirmTier, isAuthorityDomain, isUgcPlatform } from './sources';
 import { fillText, KIND_EXPLANATION, KIND_REASON, NO_EVIDENCE, NOTES } from './strings';
 
 export interface PipelineConfig {
@@ -299,6 +301,7 @@ export async function runProxyFactCheck(
     const byRef = new Map(item.opened.map((entry) => [entry.ref, entry.page]));
     const used = new Set<string>();
     const sources: ProviderSource[] = [];
+    const caveats = new Set<keyof typeof NOTES>();
     let dropped = 0;
     for (const cited of assessment.sources) {
       const page = byRef.get(cited.ref);
@@ -309,6 +312,31 @@ export async function runProxyFactCheck(
         continue;
       }
       used.add(cited.ref);
+
+      // Att utdraget står på sidan betyder inte att sidan stöder påståendet.
+      // De här kontrollerna kan bara göra en källa svagare, aldrig starkare.
+      let stance: Stance = cited.stance;
+      let role = confirmRole(cited.role, page.hostname);
+      if (stance !== 'NYANSERAR' && isReportedSpeech(cited.quote, page.text, item.claim)) {
+        stance = 'NYANSERAR';
+        caveats.add('reportedSpeech');
+      }
+      if (stance === 'STODER' && isDismissedOnPage(cited.quote, page.text, item.claim)) {
+        stance = 'NYANSERAR';
+        caveats.add('dismissed');
+      }
+      if (stance === 'STODER' && hasNumbersMissingFrom(item.claim, page.text)) {
+        stance = 'NYANSERAR';
+        caveats.add('numbersMissing');
+      }
+      if (
+        !isAuthorityDomain(page.hostname, config.authorityDomains) &&
+        containsSelection(request.text, page.text)
+      ) {
+        role = 'PARTSKALLA';
+        caveats.add('sameText');
+      }
+
       sources.push({
         title: page.title,
         publisher: page.siteName,
@@ -317,9 +345,9 @@ export async function runProxyFactCheck(
         url: page.url,
         retrievedAt: page.retrievedAt,
         tier: confirmTier(cited.tier, page.hostname, config.authorityDomains),
-        role: cited.role,
+        role,
         accessStatus: 'OPPNAD',
-        stance: cited.stance,
+        stance,
         userGenerated: cited.userGenerated || isUgcPlatform(page.hostname),
         quote: capLength(cleanInline(cited.quote), 400),
       });
@@ -332,16 +360,20 @@ export async function runProxyFactCheck(
       return insufficient(item.claim, language, why, item.failed, method);
     }
 
-    const uncertainties = assessment.uncertainties.map((entry) => capLength(cleanInline(entry), 300));
+    const tidy = (entries: string[]): string[] =>
+      entries.map((entry) => capLength(cleanInline(entry), 300)).filter((entry) => entry !== '');
+    const uncertainties = tidy(assessment.uncertainties);
+    for (const caveat of caveats) uncertainties.unshift(NOTES[caveat][language]);
     if (dropped > 0) uncertainties.unshift(fillText(NOTES.citationsDropped[language], { n: dropped }));
 
     return {
       claim: item.claim,
       kind: 'SAKPASTAENDE',
       verdict: assessment.verdict,
-      explanation: capLength(cleanText(assessment.explanation), 2000),
-      supporting: assessment.supporting,
-      contradicting: assessment.contradicting,
+      // En förklaring som blir tom efter rensning får inte fälla hela svaret.
+      explanation: capLength(cleanText(assessment.explanation), 2000) || NOTES.noExplanation[language],
+      supporting: tidy(assessment.supporting),
+      contradicting: tidy(assessment.contradicting),
       uncertainties: uncertainties.slice(0, 12),
       sources: [...sources, ...item.failed.map(unavailableSource)],
       confidence: assessment.confidence,
@@ -354,13 +386,18 @@ export async function runProxyFactCheck(
   if (citationsDropped > 0) notes.push(fillText(NOTES.citationsDropped[language], { n: citationsDropped }));
   if (urlsDropped > 0) notes.push(fillText(NOTES.urlsDropped[language], { n: urlsDropped }));
 
+  const response: ProviderResponse = {
+    schemaVersion: SCHEMA_VERSION,
+    provider: { id: `proxy-${backend.id}`, name: 'Lokal proxy', synthetic: false },
+    claims: result,
+    notes,
+  };
+  // Samma schema som tillägget använder: ett svar som tillägget ändå skulle
+  // underkänna stoppas här och redovisas som ett fel i tjänsten.
+  if (!validate(ProviderResponseSchema, response)) throw new BackendError('UPSTREAM_INVALID');
+
   return {
-    response: {
-      schemaVersion: SCHEMA_VERSION,
-      provider: { id: `proxy-${backend.id}`, name: 'Lokal proxy', synthetic: false },
-      claims: result,
-      notes,
-    },
+    response,
     stats: {
       claims: result.length,
       factual: prepared.filter((item) => item.kind === 'SAKPASTAENDE').length,

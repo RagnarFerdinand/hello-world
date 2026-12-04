@@ -149,6 +149,24 @@ test.describe('inställningssidan', () => {
     expect(guard.external.filter((entry) => entry.includes('example.org'))).toEqual([]);
   });
 
+  test('”Testa anslutning” säger rent ut när proxyn svarar men inte godkänner tillägget', async ({
+    context,
+    extensionId,
+    startProxy,
+    guard,
+  }) => {
+    guard.allow(/Failed to load resource|net::ERR|CORS/);
+    const proxy = await startProxy({ allowExtension: false });
+    const options = await openExtensionPage(context, extensionId, 'options.html');
+    await options.locator('#label-mode-proxy').click();
+    await options.locator('#proxyUrl').fill(proxy.origin);
+    await options.getByRole('button', { name: sv.optTest }).click();
+    await expect(options.locator('#test-result')).toHaveText(sv.optTestForbidden);
+    // Tilläggets ursprung, som ska in i ALLOWED_ORIGINS, står på sidan.
+    await expect(options.locator('body')).toContainText(`chrome-extension://${extensionId}`);
+    expect(proxy.backend.discoverInputs).toEqual([]);
+  });
+
   test('en hälsokontroll som svarar med skräp räknas inte som godkänd', async ({
     context,
     extensionId,

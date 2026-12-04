@@ -5,7 +5,8 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
-const dist = path.join(root, 'dist');
+// En annan katalog kan anges som argument; det används av validerarens egna tester.
+const dist = process.argv[2] ? path.resolve(process.argv[2]) : path.join(root, 'dist');
 const errors = [];
 const check = (ok, message) => {
   if (!ok) errors.push(message);
@@ -97,13 +98,34 @@ check(manifest.side_panel?.default_path === 'panel.html', 'side_panel.default_pa
 check(manifest.options_ui?.page === 'options.html', 'options_ui.page ska vara options.html');
 
 const csp = manifest.content_security_policy?.extension_pages ?? '';
-const directives = Object.fromEntries(
-  csp
-    .split(';')
-    .map((part) => part.trim().split(/\s+/))
-    .filter((parts) => parts[0])
-    .map(([name, ...values]) => [name, values]),
+const directiveList = csp
+  .split(';')
+  .map((part) => part.trim().split(/\s+/))
+  .filter((parts) => parts[0])
+  .map(([name, ...values]) => [name.toLowerCase(), values]);
+// Webbläsaren använder den FÖRSTA förekomsten av ett direktiv och struntar i
+// senare. Dubbletter och okända direktiv underkänns därför helt.
+const directiveNames = directiveList.map(([name]) => name);
+const expectedDirectives = [
+  'default-src',
+  'script-src',
+  'style-src',
+  'img-src',
+  'connect-src',
+  'object-src',
+  'base-uri',
+  'form-action',
+  'frame-ancestors',
+];
+check(
+  new Set(directiveNames).size === directiveNames.length,
+  `CSP innehåller samma direktiv flera gånger: ${directiveNames.join(', ')}`,
 );
+check(
+  [...directiveNames].sort().join(',') === [...expectedDirectives].sort().join(','),
+  `CSP ska innehålla exakt direktiven ${expectedDirectives.join(', ')} (är: ${directiveNames.join(', ')})`,
+);
+const directives = Object.fromEntries(directiveList);
 const same = (name, expected) =>
   check(
     JSON.stringify(directives[name] ?? null) === JSON.stringify(expected),

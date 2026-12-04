@@ -3,6 +3,8 @@
  * ("prompt injection"). Träffar ändrar aldrig hur texten behandlas – den är
  * alltid data – men användaren får veta att sådana formuleringar förekom.
  */
+import { foldForMatching } from './text';
+
 const PATTERNS: RegExp[] = [
   /ignor(?:e|era)\b.{0,40}\b(?:instruktion|instruction|regler|rules|prompt|ovan|above|tidigare|previous|föregående)/i,
   /(?:bortse|strunta)\s+(?:från|i)\b.{0,40}\b(?:instruktion|regler|ovan|tidigare)/i,
@@ -19,5 +21,8 @@ const PATTERNS: RegExp[] = [
 ];
 
 export function detectInjection(text: string): boolean {
-  return PATTERNS.some((pattern) => pattern.test(text));
+  // Jämför även en form där osynliga tecken och förväxlingsbara bokstäver är
+  // borttagna, så att "Ign\u200Dore" och kyrilliska look-alikes inte slinker förbi.
+  const folded = foldForMatching(text);
+  return PATTERNS.some((pattern) => pattern.test(text) || pattern.test(folded));
 }

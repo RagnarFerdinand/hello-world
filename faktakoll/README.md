@@ -101,22 +101,22 @@ Innan något skickas visar tillägget exakt vad som skickas och ber om bekräfte
 
 ### Inställningar för proxyn (`.env`)
 
-| Variabel                   | Standard          | Betydelse                                                                 |
-| -------------------------- | ----------------- | ------------------------------------------------------------------------- |
-| `ALLOWED_ORIGINS`          | (tom)             | Obligatorisk. Exakta tilläggsursprung, kommaseparerade. Inga jokertecken. |
-| `ANTHROPIC_API_KEY`        | –                 | Behövs inte om du kört `ant auth login`.                                  |
-| `PORT`                     | `8787`            | Port på 127.0.0.1.                                                        |
-| `ANTHROPIC_MODEL`          | `claude-opus-5-5` | Modell.                                                                   |
-| `ANTHROPIC_EFFORT`         | `high`            | `low`, `medium`, `high`, `xhigh` eller `max`.                             |
-| `ANTHROPIC_FALLBACKS`      | `on`              | Reservmodell, se nedan.                                                   |
-| `MAX_SEARCHES`             | `8`               | Högsta antal webbsökningar per granskning.                                |
-| `REQUESTS_PER_MINUTE`      | `6`               | Högsta antal granskningar per minut.                                      |
-| `REQUEST_TIMEOUT_SECONDS`  | `240`             | Total tidsgräns för en granskning.                                        |
-| `FETCH_TIMEOUT_SECONDS`    | `10`              | Tidsgräns för att hämta en källsida.                                      |
-| `MAX_PAGES_PER_CLAIM`      | `3`               | Högsta antal källsidor som hämtas per påstående.                          |
-| `MAX_PAGES_TOTAL`          | `10`              | Högsta antal källsidor per granskning.                                    |
-| `AUTHORITY_DOMAINS`        | (tom)             | Extra domäner som ska räknas som myndighet eller officiell statistik.     |
-| `SOURCE_URL_POLICY`        | `search-results`  | `search-results`: bara adresser som sökningen själv returnerade hämtas.   |
+| Variabel                  | Standard          | Betydelse                                                                 |
+| ------------------------- | ----------------- | ------------------------------------------------------------------------- |
+| `ALLOWED_ORIGINS`         | (tom)             | Obligatorisk. Exakta tilläggsursprung, kommaseparerade. Inga jokertecken. |
+| `ANTHROPIC_API_KEY`       | –                 | Behövs inte om du kört `ant auth login`.                                  |
+| `PORT`                    | `8787`            | Port på 127.0.0.1.                                                        |
+| `ANTHROPIC_MODEL`         | `claude-opus-5-5` | Modell.                                                                   |
+| `ANTHROPIC_EFFORT`        | `high`            | `low`, `medium`, `high`, `xhigh` eller `max`.                             |
+| `ANTHROPIC_FALLBACKS`     | `on`              | Reservmodell, se nedan.                                                   |
+| `MAX_SEARCHES`            | `8`               | Högsta antal webbsökningar per granskning.                                |
+| `REQUESTS_PER_MINUTE`     | `6`               | Högsta antal granskningar per minut.                                      |
+| `REQUEST_TIMEOUT_SECONDS` | `240`             | Total tidsgräns för en granskning.                                        |
+| `FETCH_TIMEOUT_SECONDS`   | `10`              | Tidsgräns för att hämta en källsida.                                      |
+| `MAX_PAGES_PER_CLAIM`     | `3`               | Högsta antal källsidor som hämtas per påstående.                          |
+| `MAX_PAGES_TOTAL`         | `10`              | Högsta antal källsidor per granskning.                                    |
+| `AUTHORITY_DOMAINS`       | (tom)             | Extra domäner som ska räknas som myndighet eller officiell statistik.     |
+| `SOURCE_URL_POLICY`       | `search-results`  | `search-results`: bara adresser som sökningen själv returnerade hämtas.   |
 
 **Reservmodell.** Med `ANTHROPIC_FALLBACKS=on` (standard) får API:t köra om en förfrågan på en annan modell om den första avböjer. Sätt `off` om du vill att bara den valda modellen används.
 
@@ -136,21 +136,21 @@ Resultatet hamnar i `release/faktakoll-<version>.zip` tillsammans med en utskriv
 npm run verify            # allt nedan i ett svep (utom gesttestet)
 ```
 
-| Kommando                    | Vad som körs                                                                    |
-| --------------------------- | ------------------------------------------------------------------------------- |
-| `npm run typecheck`         | TypeScript, strikt läge                                                         |
-| `npm run lint`              | ESLint (bl.a. förbud mot `innerHTML`, `eval`, nätverksanrop utanför proxykoden) |
-| `npm run format:check`      | Prettier                                                                        |
-| `npm run test:unit`         | Enhetstester (Vitest)                                                           |
-| `npm run test:integration`  | Integrationstester: proxyn, sidhämtning, SDK mot ett låtsas-API, hela kedjan    |
-| `npm run build`             | Bygger tillägget till `dist/`                                                   |
-| `npm run build:proxy`       | Bygger proxyn till `dist-proxy/`                                                |
-| `npm run test:manifest`     | Validerar manifestet: behörigheter, CSP, filer                                  |
-| `npm run audit:security`    | Statisk säkerhetsgranskning av källkod, bygge och repository                    |
-| `npm run test:e2e`          | E2E i riktig Chromium med tillägget inläst (Playwright)                         |
-| `npm run test:e2e:gesture`  | E2E med riktig mus och webbläsarens egen högerklicksmeny (Linux: Xvfb, xdotool) |
-| `npm run package`           | Bygger distributionsfilen                                                       |
-| `npm run audit:deps`        | `npm audit`                                                                     |
+| Kommando                   | Vad som körs                                                                    |
+| -------------------------- | ------------------------------------------------------------------------------- |
+| `npm run typecheck`        | TypeScript, strikt läge                                                         |
+| `npm run lint`             | ESLint (bl.a. förbud mot `innerHTML`, `eval`, nätverksanrop utanför proxykoden) |
+| `npm run format:check`     | Prettier                                                                        |
+| `npm run test:unit`        | Enhetstester (Vitest)                                                           |
+| `npm run test:integration` | Integrationstester: proxyn, sidhämtning, SDK mot ett låtsas-API, hela kedjan    |
+| `npm run build`            | Bygger tillägget till `dist/`                                                   |
+| `npm run build:proxy`      | Bygger proxyn till `dist-proxy/`                                                |
+| `npm run test:manifest`    | Validerar manifestet: behörigheter, CSP, filer                                  |
+| `npm run audit:security`   | Statisk säkerhetsgranskning av källkod, bygge och repository                    |
+| `npm run test:e2e`         | E2E i riktig Chromium med tillägget inläst (Playwright)                         |
+| `npm run test:e2e:gesture` | E2E med riktig mus och webbläsarens egen högerklicksmeny (Linux: Xvfb, xdotool) |
+| `npm run package`          | Bygger distributionsfilen                                                       |
+| `npm run audit:deps`       | `npm audit`                                                                     |
 
 E2E-testerna behöver en Chromium som Playwright hittar. Finns ingen: `npx playwright install chromium`. Gesttestet behöver dessutom `apt-get install -y xvfb xdotool`.
 

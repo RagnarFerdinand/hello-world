@@ -129,12 +129,19 @@ test.describe('proxyläge: uttrycklig bekräftelse och exakt vad som skickas', (
     const long = `${SV.correct} ${'Detta är utfyllnad utan sakinnehåll. '.repeat(1000)}`;
     const panel = await factCheck(context, long);
     await expect(panel.locator('.consent .banner')).toContainText(`Markeringen är ${long.length} tecken.`);
+    // Förhandsvisningen visar HELA den text som skickas, i en ruta som går att rulla.
+    const preview = panel.locator('#consent-preview');
+    const shown = await preview.innerText();
+    expect(shown.length).toBeGreaterThan(4000);
+    expect(await preview.evaluate((node) => node.scrollHeight > node.clientHeight)).toBe(true);
     await panel.getByRole('button', { name: sv.consentSend }).click();
     await expect(panel.locator('#result-summary')).toBeVisible();
     const sent = JSON.parse(proxy.seen.find((request) => request.method === 'POST')?.body ?? '{}') as {
       text: string;
     };
     expect(sent.text.length).toBeLessThanOrEqual(5000);
+    // Det som visades är exakt det som skickades.
+    expect(shown.replace(/\s+/g, ' ').trim()).toBe(sent.text.replace(/\s+/g, ' ').trim());
     await expect(panel.locator('.notes')).toContainText(`Markeringen är ${long.length} tecken.`);
   });
 
@@ -158,7 +165,7 @@ test.describe('proxyläge: uttrycklig bekräftelse och exakt vad som skickas', (
     await setSettings(context, { providerMode: 'proxy', proxyUrl: proxy.origin, confirmBeforeSend: false });
     const panel = await factCheck(context, SV.opinion);
     await expect(claims(panel).first()).toHaveAttribute('data-verdict', 'INTE_KONTROLLERBART');
-    await expect(claims(panel).first().locator('.kind-tag')).toHaveText(sv.kind.ASIKT);
+    await expect(claims(panel).first().locator('.kind-tag')).toHaveText(`${sv.labelKind}: ${sv.kind.ASIKT}`);
     expect(backend.assessInputs).toEqual([]);
   });
 });
@@ -313,10 +320,44 @@ test.describe('proxyläge: långsamma och felaktiga svar', () => {
     const proxy = await startProxy({ allowExtension: false });
     await setSettings(context, { providerMode: 'proxy', proxyUrl: proxy.origin, confirmBeforeSend: false });
     const panel = await factCheck(context, SV.correct);
-    await expect(panel.getByRole('alert')).toBeVisible();
+    // Felet går att förstå: det säger vad som är fel och hur det rättas.
+    await expect(panel.getByRole('alert')).toContainText(fill(sv.error.FORBIDDEN, { status: 403 }));
+    await expect(panel.locator('#error-title')).toBeFocused();
     await expect(claims(panel)).toHaveCount(0);
     expect(proxy.backend.discoverInputs).toEqual([]);
     expect(proxy.logs.every((entry) => entry.event === 'rejected')).toBe(true);
+
+    // "Försök igen" gör ett nytt försök – som avvisas lika bestämt.
+    const before = proxy.logs.length;
+    await panel.getByRole('alert').getByRole('button', { name: sv.retry }).click();
+    await expect.poll(() => proxy.logs.length).toBeGreaterThan(before);
+    await expect(panel.getByRole('alert')).toContainText(fill(sv.error.FORBIDDEN, { status: 403 }));
+    await expect(panel.getByRole('alert').getByRole('button', { name: sv.settings })).toBeVisible();
+    expect(proxy.backend.discoverInputs).toEqual([]);
+  });
+
+  test('efter ett tillfälligt fel går det att försöka igen utan att markera om texten', async ({
+    context,
+    startProxy,
+    guard,
+  }) => {
+    guard.allow(/Failed to load resource/);
+    let calls = 0;
+    const backend = fakeBackend({
+      discover: () => {
+        calls += 1;
+        if (calls === 1) throw new BackendError('UPSTREAM_ERROR');
+        return discovery([{ claim: 'Det här är bra.', kind: 'VARDERING' }]);
+      },
+    });
+    const proxy = await startProxy({ backend });
+    await setSettings(context, { providerMode: 'proxy', proxyUrl: proxy.origin, confirmBeforeSend: false });
+    const panel = await factCheck(context, 'Det här är bra.');
+    await expect(panel.getByRole('alert')).toBeVisible();
+    await panel.getByRole('alert').getByRole('button', { name: sv.retry }).click();
+    await expect(claims(panel).first()).toHaveAttribute('data-verdict', 'INTE_KONTROLLERBART');
+    expect(calls).toBe(2);
+    expect(proxy.seen.filter((request) => request.method === 'POST')).toHaveLength(2);
   });
 
   test('fientligt svar från proxyn visas som text – aldrig som HTML, skript eller farliga länkar', async ({

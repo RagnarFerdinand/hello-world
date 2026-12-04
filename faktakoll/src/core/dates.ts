@@ -14,7 +14,13 @@ export function parseIso(value: unknown): Date | null {
       date.getUTCDate() === Number(d);
     return valid ? date : null;
   }
-  if (!DATE_TIME.test(value)) return null;
+  const dateTime = DATE_TIME.exec(value);
+  if (!dateTime) return null;
+  const [, y, m, d, hour, minute, second, zone] = dateTime;
+  // Date tolkar tyst om omöjliga värden (30 februari, klockan 24) – avvisa dem.
+  if (!parseIso(`${y}-${m}-${d}`)) return null;
+  if (Number(hour) > 23 || Number(minute) > 59 || Number(second ?? '0') > 59) return null;
+  if (zone && zone !== 'Z' && (Number(zone.slice(1, 3)) > 14 || Number(zone.slice(4, 6)) > 59)) return null;
   const date = new Date(value);
   return Number.isNaN(date.getTime()) ? null : date;
 }
@@ -35,11 +41,21 @@ export function formatDate(value: string): string {
   return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
 }
 
-/** ÅÅÅÅ-MM-DD HH:MM i lokal tid. */
+/** Tidszonen som "UTC", "UTC+1" eller "UTC+5:30". */
+function zoneLabel(date: Date): string {
+  const minutes = -date.getTimezoneOffset();
+  if (minutes === 0) return 'UTC';
+  const sign = minutes > 0 ? '+' : '−';
+  const abs = Math.abs(minutes);
+  const rest = abs % 60;
+  return `UTC${sign}${Math.floor(abs / 60)}${rest === 0 ? '' : `:${pad(rest)}`}`;
+}
+
+/** ÅÅÅÅ-MM-DD HH:MM i lokal tid, med tidszonen utskriven så att tiden inte kan misstolkas. */
 export function formatDateTime(value: string | Date): string {
   const date = value instanceof Date ? value : parseIso(value);
   if (!date) return '';
   return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())} ${pad(
     date.getHours(),
-  )}:${pad(date.getMinutes())}`;
+  )}:${pad(date.getMinutes())} (${zoneLabel(date)})`;
 }

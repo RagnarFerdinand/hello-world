@@ -3,6 +3,7 @@
  * som användaren själv väljer. Filen läses lokalt, visas inte, sparas inte och
  * skickas ingenstans. Resultatet påverkar aldrig faktabedömningen.
  */
+import { capLength, cleanInline } from '../../core/text';
 import { fill, type Messages } from '../../i18n';
 import { assessTextOrigin } from '../../origin/assess';
 import { assessImage, MAX_IMAGE_BYTES } from '../../origin/metadata';
@@ -43,12 +44,23 @@ function renderAssessment(assessment: OriginAssessment, m: Messages): HTMLElemen
 
 export function initOriginSection(container: HTMLElement, m: Messages): void {
   const output = el('div', { id: 'origin-output', role: 'status', 'aria-live': 'polite' });
-  const input = el('input', { type: 'file', id: 'origin-file', accept: 'image/jpeg,image/png,image/webp' });
+  const input = el('input', {
+    type: 'file',
+    id: 'origin-file',
+    accept: 'image/jpeg,image/png,image/webp',
+    'aria-describedby': 'origin-file-help',
+  });
 
   input.addEventListener('change', () => {
     const file = input.files?.[0];
     clear(output);
     if (!file) return;
+    // Filväljaren töms efteråt, så filnamnet skrivs ut bredvid resultatet.
+    const fileLine = el(
+      'p',
+      { class: 'muted' },
+      fill(m.originFile, { name: capLength(cleanInline(file.name), 120) }),
+    );
     if (file.size > MAX_IMAGE_BYTES) {
       output.appendChild(
         el('p', { class: 'error' }, fill(m.originTooLarge, { max: MAX_IMAGE_BYTES / (1024 * 1024) })),
@@ -60,7 +72,8 @@ export function initOriginSection(container: HTMLElement, m: Messages): void {
       .then((buffer) => assessImage(new Uint8Array(buffer)))
       .then(({ format, assessment }) => {
         clear(output);
-        output.appendChild(
+        output.append(
+          fileLine,
           format === null
             ? el('p', { class: 'error' }, m.originUnsupported)
             : renderAssessment(assessment, m),
@@ -86,7 +99,7 @@ export function initOriginSection(container: HTMLElement, m: Messages): void {
       el('p', { class: 'muted' }, m.originSeparate),
       el('label', { for: 'origin-file' }, m.originPick),
       input,
-      el('p', { class: 'muted' }, m.originPickHelp),
+      el('p', { class: 'muted', id: 'origin-file-help' }, m.originPickHelp),
       output,
       el('h3', {}, m.originCaveatsTitle),
       el('ul', {}, ...m.originCaveats.map((caveat) => el('li', {}, caveat))),

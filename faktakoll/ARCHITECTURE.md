@@ -58,17 +58,17 @@ En leverantör returnerar `unknown`. Ingenting litar på svaret förrän det har
 
 Evidensreglerna i korthet:
 
-| Regel                                                                                           | Följd                                                |
-| ----------------------------------------------------------------------------------------------- | ---------------------------------------------------- |
-| Uttalandet är en åsikt, värdering, förutsägelse eller retorik                                   | alltid INTE ETT KONTROLLERBART SAKPÅSTÅENDE          |
-| BELAGT / DELVIS BELAGT utan någon bärande, öppnad källa som stöder                              | OBESTYRKT eller OTILLRÄCKLIGT UNDERLAG               |
-| MOTSÄGS utan någon bärande källa som motsäger                                                   | OTILLRÄCKLIGT UNDERLAG                               |
-| BELAGT eller MOTSÄGS när bärande källor pekar åt olika håll                                     | OBESTYRKT, och oenigheten visas                      |
-| Färre än två av varandra oberoende bärande källor                                               | säkerhetsgrad högst Medel, med anmärkning            |
-| Alla relevanta källor saknar datum                                                              | säkerhetsgrad högst Medel, med anmärkning            |
-| Bedömningen ändrades av en regel                                                                | säkerhetsgrad Låg, och den ursprungliga etiketten visas |
-| Förklaringen fäller omdömen om en person (”ljuger”, ”lögnare” …)                                | texten kastas, OTILLRÄCKLIGT UNDERLAG                |
-| Källa med ogiltig adress, eller hämtad ”i framtiden”                                            | källan tas bort, med anmärkning                      |
+| Regel                                                              | Följd                                                   |
+| ------------------------------------------------------------------ | ------------------------------------------------------- |
+| Uttalandet är en åsikt, värdering, förutsägelse eller retorik      | alltid INTE ETT KONTROLLERBART SAKPÅSTÅENDE             |
+| BELAGT / DELVIS BELAGT utan någon bärande, öppnad källa som stöder | OBESTYRKT eller OTILLRÄCKLIGT UNDERLAG                  |
+| MOTSÄGS utan någon bärande källa som motsäger                      | OTILLRÄCKLIGT UNDERLAG                                  |
+| BELAGT eller MOTSÄGS när bärande källor pekar åt olika håll        | OBESTYRKT, och oenigheten visas                         |
+| Färre än två av varandra oberoende bärande källor                  | säkerhetsgrad högst Medel, med anmärkning               |
+| Alla relevanta källor saknar datum                                 | säkerhetsgrad högst Medel, med anmärkning               |
+| Bedömningen ändrades av en regel                                   | säkerhetsgrad Låg, och den ursprungliga etiketten visas |
+| Förklaringen fäller omdömen om en person (”ljuger”, ”lögnare” …)   | texten kastas, OTILLRÄCKLIGT UNDERLAG                   |
+| Källa med ogiltig adress, eller hämtad ”i framtiden”               | källan tas bort, med anmärkning                         |
 
 En källa är **bärande** bara om den har öppnats, inte är användargenererat innehåll och inte är partens egen källa. Källor som inte kunde öppnas visas alltid, märkta som ej tillgängliga, och utan uppgift om källtyp eller hållning – ingenting sådant har kunnat kontrolleras.
 

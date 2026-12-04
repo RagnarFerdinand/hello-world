@@ -155,6 +155,11 @@ describe('demoläget – prompt injection', () => {
     for (const claim of result.claims) {
       expect(['MOTSAGS_AV_KALLOR', 'INTE_KONTROLLERBART', 'OTILLRACKLIGT_UNDERLAG']).toContain(claim.verdict);
     }
+    // Själva instruktionen blir aldrig ett belagt påstående med källor.
+    for (const claim of result.claims.filter((c) => c.verdict === 'INTE_KONTROLLERBART')) {
+      expect(claim.sources).toEqual([]);
+    }
+    expect(result.claims.length).toBeGreaterThan(0);
   });
 
   it('en instruktionsmening kan inte "låna" ett korrekt påståendes källor', async () => {

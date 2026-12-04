@@ -36,8 +36,8 @@ export const NO_EVIDENCE: Record<
     en: 'Insufficient evidence for an assessment. The check found no sources that could be opened, read and tied to the claim.',
   },
   reason: {
-    sv: 'Utan lästa källor görs ingen bedömning. Det är bättre än en gissning.',
-    en: 'Without sources that have been read, no assessment is made. That is better than a guess.',
+    sv: 'Utan lästa källor görs ingen bedömning. Faktakoll avstår hellre än gissar.',
+    en: 'Without sources that have been read, no assessment is made. Faktakoll would rather abstain than guess.',
   },
   noCandidates: {
     sv: 'Sökningen gav inga användbara källor för det här påståendet.',
@@ -57,7 +57,38 @@ export const NO_EVIDENCE: Record<
   },
 };
 
-export const NOTES: Record<'citationsDropped' | 'urlsDropped' | 'method' | 'claimsTrimmed', Text> = {
+export const NOTES: Record<
+  | 'citationsDropped'
+  | 'urlsDropped'
+  | 'method'
+  | 'claimsTrimmed'
+  | 'reportedSpeech'
+  | 'dismissed'
+  | 'numbersMissing'
+  | 'sameText'
+  | 'noExplanation',
+  Text
+> = {
+  reportedSpeech: {
+    sv: 'Minst en källa återger bara ett uttalande (ett citat eller vad någon har sagt). Att något har sagts visar inte att det stämmer; källan räknas därför inte som stöd eller motsägelse.',
+    en: 'At least one source only reports a statement (a quotation or what someone said). That something was said does not show that it is correct; the source is therefore not counted as support or contradiction.',
+  },
+  dismissed: {
+    sv: 'Minst en källa tar upp uppgiften i ett sammanhang där den avfärdas eller ifrågasätts. Källan räknas därför inte som stöd.',
+    en: 'At least one source mentions the information in a context where it is dismissed or questioned. The source is therefore not counted as support.',
+  },
+  numbersMissing: {
+    sv: 'Minst en källa nämner inte samma tal som påståendet. Källan räknas därför inte som stöd.',
+    en: 'At least one source does not mention the same figures as the claim. The source is therefore not counted as support.',
+  },
+  sameText: {
+    sv: 'Minst en källa innehåller den markerade texten ordagrant och är sannolikt samma text som granskas. En text kan inte bekräfta sig själv; källan räknas som partskälla.',
+    en: 'At least one source contains the selected text verbatim and is probably the same text that is being checked. A text cannot confirm itself; the source is counted as a party source.',
+  },
+  noExplanation: {
+    sv: 'Bedömningssteget lämnade ingen förklaring. Se källorna.',
+    en: 'The assessment step returned no explanation. See the sources.',
+  },
   citationsDropped: {
     sv: '{n} källhänvisning(ar) ströks automatiskt eftersom utdraget inte återfanns ordagrant på den öppnade sidan.',
     en: '{n} source citation(s) were removed automatically because the excerpt was not found verbatim on the opened page.',
@@ -67,8 +98,8 @@ export const NOTES: Record<'citationsDropped' | 'urlsDropped' | 'method' | 'clai
     en: '{n} suggested address(es) were not fetched because they did not come from the search results or were not allowed.',
   },
   method: {
-    sv: 'Så gjordes kontrollen: en språkmodell föreslog källor via webbsökning, proxyn öppnade själv {opened} sida/sidor ({failed} kunde inte öppnas), och bedömningen bygger enbart på text från de öppnade sidorna. Varje utdrag har kontrollerats ordagrant mot sidan. Titel, utgivare och datum är hämtade ur sidans egna metadata.',
-    en: 'How the check was done: a language model suggested sources via web search, the proxy itself opened {opened} page(s) ({failed} could not be opened), and the assessment relies only on text from the opened pages. Every excerpt has been checked verbatim against the page. Title, publisher and date are taken from the page’s own metadata.',
+    sv: 'Så gjordes kontrollen: en språkmodell föreslog källor via webbsökning, proxyn öppnade själv {opened} sida/sidor ({failed} kunde inte öppnas), och bedömningen bygger enbart på text från de öppnade sidorna. Att varje utdrag står ordagrant på sidan har kontrollerats. Att utdraget stöder eller motsäger påståendet är språkmodellens tolkning och har inte kontrollerats. Titel, utgivarnamn och datum är hämtade ur sidans egna metadata och kan vara felaktiga.',
+    en: 'How the check was done: a language model suggested sources via web search, the proxy itself opened {opened} page(s) ({failed} could not be opened), and the assessment relies only on text from the opened pages. That every excerpt appears verbatim on the page has been checked. That the excerpt supports or contradicts the claim is the language model’s reading and has not been checked. Title, publisher name and date are taken from the page’s own metadata and may be wrong.',
   },
   claimsTrimmed: {
     sv: 'Texten innehöll fler uttalanden än som granskas åt gången; endast de första {n} behandlades.',

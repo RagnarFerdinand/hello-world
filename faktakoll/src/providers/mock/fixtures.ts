@@ -293,6 +293,20 @@ export const FIXTURES: Fixture[] = [
           role: 'PRIMARKALLA',
           stance: 'STODER',
         },
+        // Sammanhanget kommer från statistikmyndigheten själv, inte bara från en tidning.
+        {
+          slug: 'exempelstatistik/kommentar-anmalda-cykelstolder-2023',
+          domain: 'net',
+          title: {
+            sv: 'Kommentar till statistiken: ändrad anmälningsrutin 2023',
+            en: 'Note on the statistics: changed reporting routine in 2023',
+          },
+          publisher: { sv: 'Exempelstatistik', en: 'Exempelstatistik' },
+          publishedAt: '2024-01-18',
+          tier: 'OFFICIELL_STATISTIK',
+          role: 'PRIMARKALLA',
+          stance: 'NYANSERAR',
+        },
         tidning(
           'ny-anmalningsrutin',
           {

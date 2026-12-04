@@ -6,7 +6,9 @@ export const en: Messages = {
   modeDemo: 'Demo mode – synthetic test data',
   modeDemoExplain:
     'Demo mode uses made-up example data about the fictional town of Exempelköping. No real sources have been checked and nothing leaves your computer.',
-  modeProxy: 'Local proxy',
+  modeProxy: 'AI check via local proxy',
+  machineNotice: 'Machine-generated assessment – may contain errors. Check the sources yourself.',
+  machineBadge: 'Machine assessment – not a definitive answer.',
   idleTitle: 'Select text and right-click',
   idleBody:
     'Select text on a web page, right-click and choose “Fact-check selected text”. The result is shown here.',
@@ -20,11 +22,12 @@ export const en: Messages = {
   settings: 'Settings',
   consentTitle: 'Send selected text for checking?',
   consentBody:
-    'The following is sent to your local proxy at {url} and from there to the AI service the proxy is configured for:',
-  consentWhat: 'the selected text ({count} characters)',
+    'The following is sent to your local proxy at {url} and from there on to the external AI service the proxy is configured for. The text therefore leaves your computer:',
+  consentWhat: 'the whole selected text below ({count} characters)',
   consentLang: 'which language the answer should be in',
-  consentNot: 'Nothing else is sent – not the page address, not the rest of the page, no cookies.',
-  consentPreview: 'Text that will be sent',
+  consentNot:
+    'Nothing about the web page is sent – not its address, not the rest of the page, no cookies. Apart from the text and the language, only technical fields are sent (format version and a random id).',
+  consentPreview: 'Text to be sent (full text)',
   consentSend: 'Send and check',
   inputTruncated:
     'The selection is {original} characters. Only the first {analyzed} characters have been checked.',
@@ -34,12 +37,12 @@ export const en: Messages = {
   labelClaim: 'Statement',
   labelVerdict: 'Assessment',
   labelKind: 'Type of statement',
-  labelExplanation: 'Explanation',
+  labelExplanation: 'What the sources show (machine summary)',
   labelFor: 'What supports it',
   labelAgainst: 'What contradicts or qualifies it',
   labelUncertain: 'Uncertainties',
   labelSources: 'Sources',
-  labelConfidence: 'Confidence',
+  labelConfidence: 'Confidence in the assessment',
   labelDetails: 'More about the assessment',
   labelAutoChecks: 'Automatic checks',
   noneListed: 'Nothing listed.',
@@ -59,14 +62,20 @@ export const en: Messages = {
   retrieved: 'Retrieved {time}',
   unavailable: 'Could not be opened – not part of the assessment',
   opensNewTab: '(opens in a new tab)',
-  notCarrying: 'Does not count as supporting evidence',
+  notCarrying: 'Cannot carry a conclusion on its own',
   quote: 'Excerpt',
   userGenerated: 'User-generated content',
   adjusted:
     'The assessment was automatically adjusted from “{from}” because the evidence did not justify it.',
   rejectedExplanation:
     'The machine-generated answer contained judgements about a person or their motives and has therefore been rejected. Faktakoll assesses claims, not people.',
-  noReason: 'See the automatic checks under “Show more”.',
+  adjustedExplanation:
+    'The explanation in the machine response is not shown, because it did not agree with the automatic checks. See the checks and the sources below.',
+  seeSources: 'At least one opened source contradicts or qualifies the claim – see the source list.',
+  stanceCaveat: 'machine reading of the excerpt',
+  publisherFromPage: 'The publisher name comes from the page itself',
+  retry: 'Try again',
+  noReason: 'No reason is shown. See the automatic checks under “Show more”.',
   syntheticTag: 'DEMO MODE: synthetic test data, no real sources have been checked.',
   clipboardHeader: 'FACT BOX – machine-generated, check the sources yourself',
   producedBy: 'Produced with Faktakoll {version}',
@@ -93,6 +102,7 @@ export const en: Messages = {
     'Check which provenance information is embedded in an image file. The file is read locally in the browser and is not sent anywhere.',
   originPick: 'Choose image file (JPEG, PNG or WebP)',
   originPickHelp: 'Save the image from the page and choose the file here.',
+  originFile: 'Analysed file: {name}',
   originResult: 'Result',
   originSignals: 'This was found in the file',
   originNoSignals: 'No provenance information or other relevant metadata was found in the file.',
@@ -153,7 +163,8 @@ export const en: Messages = {
     INTE_KONTROLLERBART: 'NOT A CHECKABLE FACTUAL CLAIM',
   },
   verdictHelp: {
-    BELAGT: 'The opened sources support the claim and no carrying source contradicts it.',
+    BELAGT:
+      'At least two mutually independent sources, or a public authority or official statistics source, support the claim and no key source contradicts it.',
     DELVIS_BELAGT:
       'Parts of the claim are supported by the sources, other parts lack support or are contradicted.',
     MISSVISANDE_UTAN_SAMMANHANG:
@@ -198,7 +209,20 @@ export const en: Messages = {
     NO_INDEPENDENT_SUPPORT:
       'The support only comes from sources that may not carry a conclusion alone (interested party or user-generated content).',
     SOURCES_CONFLICT: 'Credible sources disagree. Both sides are listed among the sources.',
+    NOT_CORROBORATED:
+      'The assessment lacks independent confirmation. It takes a public authority or official statistics source, or at least two mutually independent sources that say the same thing.',
+    NO_CONTEXT_SOURCE:
+      'No key source shows the context that the label “misleading without context” presupposes.',
     SINGLE_SOURCE: 'The assessment rests on fewer than two mutually independent sources.',
+    STALE_SOURCES: 'The key sources are older than the period the claim is about and may be out of date.',
+    NO_CONFIRMED_TIER:
+      'No key source is a public authority, official statistics or an established fact-checker on the fixed list. Confidence therefore cannot be high.',
+    CLAIM_REPHRASED:
+      'The claim does not appear word for word in the selected text; it has been rephrased by machine. Compare with the original text.',
+    CLAIM_NOT_IN_SELECTION:
+      'The claim could not be found in the selected text and has therefore not been assessed.',
+    WORDING_REMOVED:
+      'Parts of the machine response were removed because they expressed certainty or an invented figure for confidence.',
     UNDATED_SOURCES: 'The carrying sources have no publication date, so timeliness cannot be checked.',
     SOURCE_UNDATED: 'At least one source has no publication date.',
     SOURCE_UNAVAILABLE:
@@ -208,7 +232,8 @@ export const en: Messages = {
     PARTY_SOURCE_LIMITED:
       'A party’s own website can show what the party has said or decided, but cannot alone prove that the party’s description is correct.',
     INVALID_SOURCE_REMOVED: 'At least one source had an invalid link or timestamp and has been removed.',
-    SOURCES_TRIMMED: 'The source list has been shortened. Sources of each stance have been kept.',
+    SOURCES_TRIMMED:
+      'The source list has been shortened. The assessment rests only on the sources shown; sources of each stance have been kept.',
     EXPLANATION_TRIMMED: 'The explanation has been shortened. The full text is below.',
     PERSONAL_JUDGEMENT_REJECTED:
       'The answer contained judgements about a person or motives and has been rejected.',
@@ -223,16 +248,17 @@ export const en: Messages = {
     NETWORK:
       'Could not reach the local proxy. Check that it is running and that the address in the settings is correct.',
     RATE_LIMITED: 'Too many requests in a short time. Wait a moment and try again.',
-    HTTP_ERROR: 'The proxy responded with an error (HTTP {status}).',
+    HTTP_ERROR: 'The proxy responded with an error (HTTP {status}). Check the proxy log and try again.',
     INVALID_RESPONSE:
       'The response from the service had the wrong format and has therefore not been shown. No assessment has been made.',
-    TOO_LARGE: 'The response from the service was too large and has therefore not been shown.',
+    TOO_LARGE:
+      'The response from the service was too large and has not been shown. Select a shorter passage and try again.',
     CONFIG: 'The proxy is not configured correctly. Check the settings and the proxy configuration.',
     FORBIDDEN:
-      'The proxy did not accept the extension. Check that the extension ID is set in the proxy configuration.',
+      'The proxy did not accept the extension. Check that the extension origin (shown in Settings) is listed in ALLOWED_ORIGINS in the proxy .env file, then restart the proxy.',
     UPSTREAM: 'The AI service behind the proxy responded with an error. Try again later.',
     REFUSED: 'The AI service declined to process the text. No assessment has been made.',
-    INTERNAL: 'An unexpected error occurred. No assessment has been made.',
+    INTERNAL: 'An unexpected error occurred. No assessment has been made. Try again.',
   },
   optTitle: 'Faktakoll settings',
   optMode: 'Checking mode',
@@ -241,13 +267,13 @@ export const en: Messages = {
     'Fully local, no network and no API key. Uses synthetic test data – no real sources are checked.',
   optModeProxy: 'Local proxy',
   optModeProxyHelp:
-    'The selected text is sent to a proxy you run on your own computer. The proxy holds the API key and searches and reads sources.',
+    'The selected text is sent to a proxy that you run on your own computer and from there on to the external AI service the proxy is configured for. The proxy holds the API key and searches for and reads sources on the web.',
   optProxyUrl: 'Proxy address',
   optProxyUrlHelp:
     'Only http://127.0.0.1 or http://localhost with a port, for example http://127.0.0.1:8787.',
   optProxyUrlInvalid: 'Invalid address. Enter http://127.0.0.1:PORT or http://localhost:PORT.',
   optConfirm: 'Always ask before selected text is sent',
-  optConfirmHelp: 'Shows exactly what is sent and where, and requires a click for every check.',
+  optConfirmHelp: 'Shows the full text to be sent and where it goes, and requires a click for every check.',
   optTimeout: 'Time limit in seconds',
   optTimeoutInvalid: 'Enter a whole number between {min} and {max}.',
   optDisplay: 'Show the result in',
@@ -260,7 +286,10 @@ export const en: Messages = {
   optResetDone: 'The default settings have been restored.',
   optTest: 'Test connection',
   optTestOk: 'The proxy is responding ({backend}).',
-  optTestFail: 'No contact with the proxy at the given address.',
+  optTestFail: 'No contact with the proxy at the given address. Check that the proxy is running.',
+  optTestForbidden:
+    'The proxy responds but does not accept the extension. Add the extension origin to ALLOWED_ORIGINS and restart the proxy.',
+  optSaveFailed: 'The settings could not be saved.',
   optExtensionId: 'Extension origin',
   optExtensionIdHelp: 'Set this value as ALLOWED_ORIGINS in the proxy’s .env file.',
   optPrivacyTitle: 'Privacy in brief',
@@ -268,7 +297,7 @@ export const en: Messages = {
     'The extension has no permission to read or change web pages and cannot publish, comment on or like anything.',
     'It only receives the text you select yourself, and only when you choose the command in the context menu.',
     'Selected text is not saved. It is kept in memory while the check runs and disappears when the panel is closed or cleared.',
-    'In demo mode nothing leaves your computer. In proxy mode only the selected text and the desired answer language are sent to your local proxy.',
+    'In demo mode nothing leaves your computer. In proxy mode the selected text and the desired answer language are sent to your local proxy, which passes them on to an external AI service and fetches source pages from the web. The text therefore leaves your computer.',
     'Only your settings are saved, locally in the browser.',
   ],
 };

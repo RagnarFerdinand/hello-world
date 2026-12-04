@@ -146,6 +146,23 @@ describe('datum', () => {
     expect(formatDate('2024-02-01')).toBe('2024-02-01');
     expect(formatDate('skräp')).toBe('');
     expect(formatDateTime('skräp')).toBe('');
-    expect(formatDateTime(new Date(2026, 11, 4, 9, 5))).toBe('2026-12-04 09:05');
+    // Tidszonen skrivs ut så att klockslaget inte kan misstolkas (testerna körs i UTC).
+    expect(formatDateTime(new Date(2026, 11, 4, 9, 5))).toBe('2026-12-04 09:05 (UTC)');
+  });
+
+  it('avvisar omöjliga datum och klockslag i stället för att tolka om dem', () => {
+    expect(parseIso('2024-02-29T10:00:00Z')).not.toBeNull();
+    for (const bad of [
+      '2024-02-30T10:00:00Z',
+      '2023-02-29T10:00:00Z',
+      '2024-13-01T10:00:00Z',
+      '2024-04-31T00:00:00+02:00',
+      '2024-03-01T24:00:00Z',
+      '2024-03-01T12:60:00Z',
+      '2024-03-01T12:00:60Z',
+      '2024-03-01T12:00:00+15:00',
+    ]) {
+      expect(parseIso(bad), bad).toBeNull();
+    }
   });
 });

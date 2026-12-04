@@ -152,24 +152,26 @@ export class AnthropicBackend implements LlmBackend {
         }
         invalidReports += 1;
         if (invalidReports > 1) throw new BackendError('UPSTREAM_INVALID');
+        // Varje verktygsanrop i svaret måste få ett resultat, annars avvisas nästa förfrågan.
+        const calls = message.content.filter(
+          (block): block is Messages.BetaToolUseBlock => block.type === 'tool_use',
+        );
         messages.push(assistantTurn(message), {
           role: 'user',
-          content: [
-            {
-              type: 'tool_result',
-              tool_use_id: report.id,
-              is_error: true,
-              content: JSON.stringify({
-                INVALID_INPUT: 'The input did not match the tool schema. Call report_candidates again.',
-              }),
-            },
-          ],
+          content: calls.map((call) => ({
+            type: 'tool_result' as const,
+            tool_use_id: call.id,
+            is_error: true,
+            content: JSON.stringify({
+              INVALID_INPUT: 'The input did not match the tool schema. Call report_candidates again.',
+            }),
+          })),
         });
         continue;
       }
 
       if (message.stop_reason === 'max_tokens') throw new BackendError('UPSTREAM_INVALID');
-      // Modellen avslutade utan att rapportera: påminn en gång.
+      // Modellen avslutade utan att rapportera: påminn (slingan är begränsad till ett fåtal varv).
       messages.push(assistantTurn(message), {
         role: 'user',
         content: 'Call the report_candidates tool now with what you have found.',
@@ -207,5 +209,10 @@ export class AnthropicBackend implements LlmBackend {
 
 /** Skapar klienten. SDK:t hittar själv inloggningsuppgifterna. */
 export function createAnthropicBackend(options: AnthropicOptions, timeoutMs: number): AnthropicBackend {
-  return new AnthropicBackend(new Anthropic({ timeout: timeoutMs, maxRetries: 2 }), options);
+  // logLevel anges uttryckligen: annars läser SDK:t ANTHROPIC_LOG ur miljön, och
+  // med värdet "debug" skrivs hela förfrågan – med den markerade texten – ut.
+  return new AnthropicBackend(
+    new Anthropic({ timeout: timeoutMs, maxRetries: 2, logLevel: 'warn' }),
+    options,
+  );
 }

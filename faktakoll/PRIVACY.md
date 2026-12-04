@@ -14,11 +14,11 @@ Det enda tillägget får från en sida är den markerade texten, som webbläsare
 
 ## Vad som lagras
 
-| Uppgift           | Var                                    | Hur länge                                                                                           |
-| ----------------- | -------------------------------------- | --------------------------------------------------------------------------------------------------- |
-| Dina inställningar | `chrome.storage.local`, på din dator   | Tills du ändrar eller återställer dem                                                               |
-| Markerad text     | `chrome.storage.session` (bara minnet) | Raderas i samma stund som panelen hämtar den; senast efter 2 minuter eller när webbläsaren startas |
-| Resultat          | Panelens minne                         | Tills du rensar, gör en ny granskning eller stänger panelen                                         |
+| Uppgift            | Var                                    | Hur länge                                                                                          |
+| ------------------ | -------------------------------------- | -------------------------------------------------------------------------------------------------- |
+| Dina inställningar | `chrome.storage.local`, på din dator   | Tills du ändrar eller återställer dem                                                              |
+| Markerad text      | `chrome.storage.session` (bara minnet) | Raderas i samma stund som panelen hämtar den; senast efter 2 minuter eller när webbläsaren startas |
+| Resultat           | Panelens minne                         | Tills du rensar, gör en ny granskning eller stänger panelen                                        |
 
 Markerad text och resultat skrivs aldrig till disk. Inställningarna innehåller: läge (demo eller proxy), proxyns adress, om bekräftelse ska visas, tidsgräns, visningssätt och språk. Ingen nyckel, ingen text.
 

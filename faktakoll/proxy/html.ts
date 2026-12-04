@@ -56,7 +56,7 @@ export function decodeEntities(text: string): string {
 export function decodeBody(bytes: Uint8Array, contentType: string): string {
   const fromHeader = /charset\s*=\s*["']?([\w-]+)/i.exec(contentType)?.[1];
   const sniff = new TextDecoder('latin1').decode(bytes.subarray(0, 2048));
-  const fromMeta = /<meta[^>]+charset\s*=\s*["']?([\w-]+)/i.exec(sniff)?.[1];
+  const fromMeta = /<meta[^>]{0,300}charset\s{0,5}=\s{0,5}["']?([\w-]{1,40})/i.exec(sniff)?.[1];
   for (const label of [fromHeader, fromMeta, 'utf-8']) {
     if (!label) continue;
     try {
@@ -68,23 +68,281 @@ export function decodeBody(bytes: Uint8Array, contentType: string): string {
   return new TextDecoder('utf-8', { fatal: false }).decode(bytes);
 }
 
-function metaContent(html: string, key: string): string | null {
-  const escaped = key.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-  const patterns = [
-    new RegExp(
-      `<meta[^>]+(?:property|name|itemprop)\\s*=\\s*["']${escaped}["'][^>]*content\\s*=\\s*["']([^"']{1,500})["']`,
-      'i',
-    ),
-    new RegExp(
-      `<meta[^>]+content\\s*=\\s*["']([^"']{1,500})["'][^>]*(?:property|name|itemprop)\\s*=\\s*["']${escaped}["']`,
-      'i',
-    ),
-  ];
-  for (const pattern of patterns) {
-    const match = pattern.exec(html);
-    if (match?.[1]) return decodeEntities(match[1]);
+// ---------------------------------------------------------------------------
+// HTML-läsning i ett enda svep.
+//
+// Sidan är opålitlig och kan vara skriven för att få en tolkare att fastna.
+// Därför används inga reguljära uttryck som spänner över hela dokumentet:
+// taggar hittas med indexOf, varje position läses högst ett par gånger, och
+// tidsåtgången växer linjärt med sidans storlek.
+// ---------------------------------------------------------------------------
+
+const MAX_TAG_LENGTH = 4000;
+
+/** Element vars innehåll aldrig är löpande text. */
+const DROPPED_ELEMENTS = new Set([
+  'script',
+  'style',
+  'noscript',
+  'template',
+  'svg',
+  'iframe',
+  'object',
+  'select',
+  'textarea',
+  'head',
+]);
+const VOID_ELEMENTS = new Set([
+  'area',
+  'base',
+  'br',
+  'col',
+  'embed',
+  'hr',
+  'img',
+  'input',
+  'link',
+  'meta',
+  'source',
+  'track',
+  'wbr',
+]);
+const BLOCK_ELEMENTS = new Set([
+  'p',
+  'div',
+  'section',
+  'article',
+  'li',
+  'ul',
+  'ol',
+  'h1',
+  'h2',
+  'h3',
+  'h4',
+  'h5',
+  'h6',
+  'tr',
+  'table',
+  'blockquote',
+  'header',
+  'footer',
+  'main',
+  'aside',
+  'nav',
+  'figure',
+  'figcaption',
+  'dd',
+  'dt',
+]);
+
+function isSpace(char: string | undefined): boolean {
+  return char === ' ' || char === '\n' || char === '\t' || char === '\r' || char === '\f';
+}
+
+/** Gemener för A–Z utan att strängens längd ändras (till skillnad från toLowerCase). */
+function asciiLower(text: string): string {
+  return text.replace(/[A-Z]+/g, (run) => run.toLowerCase());
+}
+
+/** Läser attributen i en tagg (texten mellan < och >). Linjär; första förekomsten gäller. */
+export function parseAttributes(tag: string): Map<string, string> {
+  const attrs = new Map<string, string>();
+  const n = tag.length;
+  let i = 0;
+  while (i < n && !isSpace(tag[i])) i += 1;
+  while (i < n) {
+    while (i < n && (isSpace(tag[i]) || tag[i] === '/')) i += 1;
+    const nameStart = i;
+    while (i < n && !isSpace(tag[i]) && tag[i] !== '=' && tag[i] !== '/') i += 1;
+    const name = asciiLower(tag.slice(nameStart, i));
+    while (i < n && isSpace(tag[i])) i += 1;
+    let value = '';
+    if (tag[i] === '=') {
+      i += 1;
+      while (i < n && isSpace(tag[i])) i += 1;
+      const quote = tag[i];
+      if (quote === '"' || quote === "'") {
+        const end = tag.indexOf(quote, i + 1);
+        value = tag.slice(i + 1, end === -1 ? n : end);
+        i = end === -1 ? n : end + 1;
+      } else {
+        const valueStart = i;
+        while (i < n && !isSpace(tag[i])) i += 1;
+        value = tag.slice(valueStart, i);
+      }
+    }
+    if (name !== '' && !attrs.has(name)) attrs.set(name, value);
+    else if (i === nameStart) i += 1;
   }
-  return null;
+  return attrs;
+}
+
+const HIDING_STYLE =
+  /(?:^|;)\s*(?:display\s*:\s*none|visibility\s*:\s*(?:hidden|collapse)|font-size\s*:\s*0(?:px|em|rem|pt|%)?|opacity\s*:\s*0(?:\.0+)?)\s*(?:!important\s*)?(?:;|$)/i;
+
+/** Sant om taggen själv säger att elementet inte visas för en läsare. */
+function hidesContent(attrs: Map<string, string>): boolean {
+  if (attrs.has('hidden') && attrs.get('hidden')?.toLowerCase() !== 'until-found') return true;
+  if (attrs.get('aria-hidden')?.trim().toLowerCase() === 'true') return true;
+  const style = attrs.get('style');
+  return style !== undefined && style.length <= 2000 && HIDING_STYLE.test(style);
+}
+
+interface Tag {
+  name: string;
+  closing: boolean;
+  selfClosing: boolean;
+  /** Texten mellan < och >, högst MAX_TAG_LENGTH tecken. */
+  body: string;
+  end: number;
+}
+
+/**
+ * Går igenom dokumentet tagg för tagg. `onText` får texten mellan taggar,
+ * `onTag` varje tagg och returnerar den position läsningen ska fortsätta från.
+ */
+function scan(
+  html: string,
+  onText: (text: string) => void,
+  onTag: (tag: Tag, lower: string) => number,
+): void {
+  const lower = asciiLower(html);
+  const n = html.length;
+  let i = 0;
+  let nextGt = -2;
+  while (i < n) {
+    const lt = html.indexOf('<', i);
+    if (lt === -1) {
+      onText(html.slice(i));
+      return;
+    }
+    if (lt > i) onText(html.slice(i, lt));
+    if (html.startsWith('<!--', lt)) {
+      const end = html.indexOf('-->', lt + 4);
+      onText(' ');
+      if (end === -1) return;
+      i = end + 3;
+      continue;
+    }
+    const next = html[lt + 1];
+    const startsTag = next !== undefined && /[a-zA-Z/!?]/.test(next);
+    if (!startsTag) {
+      onText('<');
+      i = lt + 1;
+      continue;
+    }
+    // Positionen för nästa ">" återanvänds så att samma sträcka inte söks igenom flera gånger.
+    if (nextGt !== -1 && nextGt < lt) nextGt = html.indexOf('>', lt + 1);
+    if (nextGt === -1) {
+      // Ingen tagg avslutas längre fram: resten är inte uppmärkning som går att tolka.
+      return;
+    }
+    const body = html.slice(lt + 1, Math.min(nextGt, lt + 1 + MAX_TAG_LENGTH));
+    const closing = body.startsWith('/');
+    let nameEnd = closing ? 1 : 0;
+    while (nameEnd < body.length && /[a-zA-Z0-9]/.test(body[nameEnd] ?? '')) nameEnd += 1;
+    const tag: Tag = {
+      name: asciiLower(body.slice(closing ? 1 : 0, nameEnd)),
+      closing,
+      selfClosing: body.endsWith('/'),
+      body,
+      end: nextGt + 1,
+    };
+    i = Math.max(onTag(tag, lower), nextGt + 1);
+  }
+}
+
+/** Positionen direkt efter sluttaggen `</name>`, eller -1 om den saknas. */
+function afterClosingTag(lower: string, name: string, from: number): number {
+  const close = lower.indexOf(`</${name}`, from);
+  if (close === -1) return -1;
+  const gt = lower.indexOf('>', close);
+  return gt === -1 ? -1 : gt + 1;
+}
+
+interface HeadData {
+  title: string;
+  meta: Map<string, string>;
+}
+
+/** Läser <title> och <meta>-uppgifter ur dokumentets början. */
+function readHead(head: string): HeadData {
+  const meta = new Map<string, string>();
+  let title = '';
+  scan(
+    head,
+    () => undefined,
+    (tag, lower) => {
+      if (tag.closing) return tag.end;
+      if (tag.name === 'meta') {
+        const attrs = parseAttributes(tag.body);
+        const key = attrs.get('property') ?? attrs.get('name') ?? attrs.get('itemprop');
+        const content = attrs.get('content');
+        if (key && content && content.length <= 500) {
+          const normalized = key.trim().toLowerCase();
+          if (!meta.has(normalized)) meta.set(normalized, decodeEntities(content));
+        }
+      } else if (tag.name === 'title' && title === '') {
+        const close = lower.indexOf('</title', tag.end);
+        if (close !== -1) title = head.slice(tag.end, Math.min(close, tag.end + 500));
+      } else if (tag.name === 'script' || tag.name === 'style') {
+        const after = afterClosingTag(lower, tag.name, tag.end);
+        return after === -1 ? head.length : after;
+      }
+      return tag.end;
+    },
+  );
+  return { title, meta };
+}
+
+/**
+ * Gör om sidan till löpande text. Skript, stilmallar och liknande tas bort,
+ * och även element som sidan själv markerar som dolda (hidden, aria-hidden,
+ * display:none m.m.): text som en läsare inte ser ska inte kunna användas som
+ * belägg. Döljs texten på annat sätt – till exempel via en extern stilmall –
+ * upptäcks det inte; se LIMITATIONS.md.
+ */
+export function htmlToText(html: string): string {
+  const out: string[] = [];
+  let hidden: { name: string; depth: number } | null = null;
+  scan(
+    html,
+    (text) => {
+      if (hidden === null) out.push(text);
+    },
+    (tag, lower) => {
+      if (hidden !== null) {
+        if (tag.name === hidden.name) {
+          if (tag.closing) hidden.depth -= 1;
+          else if (!tag.selfClosing) hidden.depth += 1;
+          if (hidden.depth <= 0) hidden = null;
+        }
+        return tag.end;
+      }
+      if (tag.closing) {
+        out.push(BLOCK_ELEMENTS.has(tag.name) ? '\n' : ' ');
+        return tag.end;
+      }
+      if (DROPPED_ELEMENTS.has(tag.name)) {
+        out.push(' ');
+        const after = afterClosingTag(lower, tag.name, tag.end);
+        // Ett <head> utan sluttagg hoppas över som en vanlig tagg; för övriga
+        // gäller som i en webbläsare att resten av dokumentet hör till elementet.
+        if (after === -1) return tag.name === 'head' ? tag.end : html.length;
+        return after;
+      }
+      if (tag.name === 'br' || tag.name === 'hr') {
+        out.push('\n');
+        return tag.end;
+      }
+      out.push(' ');
+      if (!VOID_ELEMENTS.has(tag.name) && !tag.selfClosing && tag.name !== '') {
+        if (hidesContent(parseAttributes(tag.body))) hidden = { name: tag.name, depth: 1 };
+      }
+      return tag.end;
+    },
+  );
+  return cleanText(decodeEntities(out.join('')));
 }
 
 /** Normaliserar ett datum från sidans metadata till ISO-format, eller null. */
@@ -109,36 +367,27 @@ export interface PageContent {
 
 export function extractPage(html: string, hostname: string, now: Date): PageContent {
   const head = html.slice(0, 200_000);
+  const { title: rawTitle, meta } = readHead(head);
+  const metaContent = (key: string): string | null => meta.get(key.toLowerCase()) ?? null;
   const jsonLd = (key: string): string | null =>
-    new RegExp(`"${key}"\\s*:\\s*"([^"]{4,40})"`).exec(head)?.[1] ?? null;
-  const rawTitle =
-    metaContent(head, 'og:title') ?? /<title[^>]*>([^<]{1,500})<\/title>/i.exec(head)?.[1] ?? '';
-  const siteName = metaContent(head, 'og:site_name') ?? metaContent(head, 'application-name') ?? hostname;
+    new RegExp(`"${key}"\\s{0,20}:\\s{0,20}"([^"]{4,40})"`).exec(head)?.[1] ?? null;
+  const title = metaContent('og:title') ?? rawTitle;
+  const siteName = metaContent('og:site_name') ?? metaContent('application-name') ?? hostname;
   const published =
-    metaContent(head, 'article:published_time') ??
-    metaContent(head, 'datePublished') ??
-    metaContent(head, 'date') ??
-    metaContent(head, 'dc.date') ??
+    metaContent('article:published_time') ??
+    metaContent('datePublished') ??
+    metaContent('date') ??
+    metaContent('dc.date') ??
     jsonLd('datePublished');
   const updated =
-    metaContent(head, 'article:modified_time') ?? metaContent(head, 'dateModified') ?? jsonLd('dateModified');
-
-  const body = html
-    .replace(/<!--[\s\S]*?-->/g, ' ')
-    .replace(/<(script|style|noscript|template|svg|head|iframe|object|select)\b[\s\S]*?<\/\1\s*>/gi, ' ')
-    .replace(/<(?:br|hr)\b[^>]*>/gi, '\n')
-    .replace(
-      /<\/(?:p|div|section|article|li|ul|ol|h[1-6]|tr|table|blockquote|header|footer|main|aside|nav|figure|figcaption|dd|dt)\s*>/gi,
-      '\n',
-    )
-    .replace(/<[^>]{0,2000}>/g, ' ');
+    metaContent('article:modified_time') ?? metaContent('dateModified') ?? jsonLd('dateModified');
 
   return {
-    title: capLength(cleanInline(decodeEntities(rawTitle)), 300) || hostname,
+    title: capLength(cleanInline(decodeEntities(title)), 300) || hostname,
     siteName: capLength(cleanInline(siteName), 200) || hostname,
     publishedAt: normalizeDate(published, now),
     updatedAt: normalizeDate(updated, now),
-    text: cleanText(decodeEntities(body)),
+    text: htmlToText(html),
   };
 }
 

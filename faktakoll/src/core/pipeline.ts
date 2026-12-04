@@ -1,6 +1,7 @@
 import { applyEvidenceRules } from './guardrails';
 import { detectInjection } from './injection';
 import { LIMITS, SCHEMA_VERSION } from './limits';
+import { findCategoricalWording, findPersonalJudgements } from './neutrality';
 import { ProviderResponseSchema, validate } from './schema';
 import { capLength, cleanInline, prepareInput } from './text';
 import type { FactCheckErrorCode, FactCheckOutcome, FactCheckRequest, Language, ResultNote } from './types';
@@ -91,13 +92,17 @@ export async function runFactCheck(
   const total = response.claims.length;
   const claims = response.claims.slice(0, LIMITS.maxClaims).map((claim, index) => ({
     id: `p${index + 1}`,
-    ...applyEvidenceRules(claim, checkedAt),
+    ...applyEvidenceRules(claim, checkedAt, input.text),
   }));
   if (total > claims.length) notes.push({ code: 'CLAIMS_TRIMMED', shown: claims.length, total });
   if (claims.length === 0) notes.push({ code: 'NO_CLAIMS' });
   for (const note of response.notes ?? []) {
     const text = capLength(cleanInline(note), 300);
-    if (text !== '') notes.push({ code: 'PROVIDER_NOTE', text });
+    // Samma regler för leverantörens anmärkningar som för övrig fritext.
+    if (text === '') continue;
+    if (findPersonalJudgements([text], input.text).length > 0) continue;
+    if (findCategoricalWording([text], input.text).length > 0) continue;
+    notes.push({ code: 'PROVIDER_NOTE', text });
   }
 
   return {

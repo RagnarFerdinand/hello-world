@@ -1,6 +1,12 @@
 // @vitest-environment jsdom
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { buildClipboardText, buildErrorReport } from '../../src/core/format';
+import {
+  buildClipboardText,
+  buildErrorReport,
+  confidenceReasonText,
+  explanationText,
+  sourceKindText,
+} from '../../src/core/format';
 import { runFactCheck } from '../../src/core/pipeline';
 import type { FactCheckResult } from '../../src/core/types';
 import { el, externalLink } from '../../src/ext/panel/dom';
@@ -30,6 +36,7 @@ function mount(node: HTMLElement): HTMLElement {
 
 beforeEach(() => {
   handlers.onCopy.mockReset();
+  handlers.onCopy.mockResolvedValue(true);
   handlers.onReport.mockReset();
   delete (window as unknown as Record<string, unknown>)['__xss'];
 });
@@ -122,10 +129,10 @@ describe('faktarutan innehåller alla delar', () => {
     const articles = [...root.querySelectorAll('article.claim')];
     expect(articles).toHaveLength(4);
     expect(articles.map((a) => a.querySelector('h2')?.textContent)).toEqual([
-      'Påstående 1 av 4',
-      'Påstående 2 av 4',
-      'Påstående 3 av 4',
-      'Påstående 4 av 4',
+      'Uttalande 1 av 4',
+      'Uttalande 2 av 4',
+      'Uttalande 3 av 4',
+      'Uttalande 4 av 4',
     ]);
     expect(new Set(articles.map((a) => a.getAttribute('aria-labelledby'))).size).toBe(4);
     for (const article of articles)
@@ -164,8 +171,112 @@ describe('faktarutan innehåller alla delar', () => {
     const [, copy, report] = [...second.querySelectorAll('button')];
     copy?.click();
     report?.click();
-    expect(handlers.onCopy).toHaveBeenCalledWith(result.claims[1], copy);
+    expect(handlers.onCopy).toHaveBeenCalledWith(result.claims[1]);
     expect(handlers.onReport).toHaveBeenCalledWith(result.claims[1], report);
+    // Knapparna heter likadant i varje faktaruta; rubriken säger vilken de hör till.
+    for (const button of second.querySelectorAll('button'))
+      expect(button.getAttribute('aria-describedby')).toBe(second.getAttribute('aria-labelledby'));
+  });
+
+  it('kopieringen kvitteras synligt – både när den lyckas och när den misslyckas', async () => {
+    const result = await mockResult(SV.correct);
+    for (const [ok, text] of [
+      [true, m.copied],
+      [false, m.copyFailed],
+    ] as const) {
+      const root = mount(
+        renderResult(result, m, { onCopy: () => Promise.resolve(ok), onReport: () => undefined }),
+      );
+      const feedback = root.querySelector('.action-feedback') as HTMLElement;
+      expect(feedback.textContent).toBe('');
+      [...root.querySelectorAll('button')].find((b) => b.textContent === m.copy)?.click();
+      await Promise.resolve();
+      await Promise.resolve();
+      expect(feedback.textContent).toBe(text);
+      expect(feedback.classList.contains('feedback-error')).toBe(!ok);
+    }
+  });
+
+  it('att resultatet är maskinellt framtaget står överst och intill varje bedömning', async () => {
+    const result = await mockResult(MULTI_SV);
+    const root = mount(renderResult(result, m, handlers));
+    // Resultatet märks med sitt eget språk, även om gränssnittet har ett annat.
+    expect(root.getAttribute('lang')).toBe('sv');
+    const banner = root.querySelector('.banner-machine');
+    expect(banner?.textContent).toBe(m.machineNotice);
+    // Meddelandet kommer före den första faktarutan.
+    const first = root.querySelector('article');
+    expect(banner && first && banner.compareDocumentPosition(first) & 4).toBeTruthy();
+    for (const article of root.querySelectorAll('article')) {
+      const help = article.querySelector('.verdict-help');
+      expect(help?.textContent).toContain(m.machineBadge);
+      // Hjälptexten står direkt efter bedömningen, inte gömd under "Visa mer".
+      expect(help?.closest('.more')).toBeNull();
+    }
+  });
+
+  it('varje källa visar källtyp och hållning – och att hållningen är maskinens läsning', async () => {
+    const result = await mockResult(SV.partlyCorrect);
+    const root = mount(renderResult(result, m, handlers));
+    const items = [...root.querySelectorAll('.sources li')];
+    expect(items.length).toBeGreaterThan(0);
+    for (const [index, item] of items.entries()) {
+      const source = result.claims[0]!.sources[index]!;
+      expect(item.textContent).toContain(sourceKindText(source, m));
+    }
+    const opened = result.claims[0]!.sources.find((entry) => entry.accessStatus === 'OPPNAD')!;
+    expect(sourceKindText(opened, m)).toContain(m.stanceCaveat);
+    expect(sourceKindText({ ...opened, carrying: false }, m)).toContain(m.notCarrying);
+    expect(sourceKindText({ ...opened, userGenerated: true }, m)).toContain(m.userGenerated);
+    expect(sourceKindText({ ...opened, accessStatus: 'EJ_TILLGANGLIG' }, m)).toBe(m.unavailable);
+  });
+
+  it('när en kontroll har ändrat bedömningen visas kontrollens skäl – aldrig leverantörens gamla text', async () => {
+    const adjusted = (await resultFor(response([claim({ sources: [source({ tier: 'JOURNALISTIK' })] })])))
+      .claims[0]!;
+    expect(adjusted.verdict).toBe('OBESTYRKT');
+    expect(explanationText(adjusted, m)).toBe(m.adjustedExplanation);
+    expect(confidenceReasonText(adjusted, m)).toBe(m.systemNote.NOT_CORROBORATED);
+    const rejected = (await resultFor(response([claim({ explanation: 'Avsändaren är en lögnare.' })])))
+      .claims[0]!;
+    expect(explanationText(rejected, m)).toBe(m.rejectedExplanation);
+    expect(confidenceReasonText(rejected, m)).toBe(m.systemNote.PERSONAL_JUDGEMENT_REJECTED);
+    // Utan någon kontroll att hänvisa till sägs det rent ut att motivering saknas.
+    expect(confidenceReasonText({ ...adjusted, systemNotes: [] }, m)).toBe(m.noReason);
+    const root = mount(
+      renderResult(
+        await resultFor(response([claim({ sources: [source({ tier: 'JOURNALISTIK' })] })])),
+        m,
+        handlers,
+      ),
+    );
+    expect(root.textContent).toContain(m.adjustedExplanation);
+    expect(root.textContent).not.toContain('Källorna anger samma uppgift som påståendet.');
+  });
+
+  it('felvyn erbjuder att försöka igen och att öppna inställningarna', () => {
+    const onRetry = vi.fn();
+    const onSettings = vi.fn();
+    const error = mount(renderError('NETWORK', undefined, m, { onRetry, onSettings }));
+    const title = error.querySelector('#error-title');
+    expect(title?.getAttribute('tabindex')).toBe('-1');
+    const [retry, settings] = [...error.querySelectorAll('button')];
+    expect(retry?.textContent).toBe(m.retry);
+    expect(settings?.textContent).toBe(m.settings);
+    retry?.click();
+    settings?.click();
+    expect(onRetry).toHaveBeenCalledTimes(1);
+    expect(onSettings).toHaveBeenCalledTimes(1);
+    // Utan något att försöka igen med (t.ex. tom markering) visas bara inställningarna.
+    const only = mount(renderError('EMPTY_INPUT', undefined, m, { onSettings }));
+    expect([...only.querySelectorAll('button')].map((button) => button.textContent)).toEqual([m.settings]);
+  });
+
+  it('viloläget talar om vilket läge som är aktivt', () => {
+    const idle = mount(renderIdle(m, m.modeProxy));
+    expect(idle.querySelector('#mode-help')?.textContent).toBe(m.modeProxy);
+    expect(idle.querySelector('#idle-title')?.getAttribute('tabindex')).toBe('-1');
+    expect(mount(renderIdle(m)).querySelector('#mode-help')).toBeNull();
   });
 
   it('fel- och viloläge', () => {
@@ -284,6 +395,42 @@ describe('kopiera faktaruta och rapportera fel', () => {
     expect(text).not.toMatch(/<\/?[a-z][^>]*>/i);
   });
 
+  it('den kopierade texten anger för varje källa värdnamn, källtyp och hållning', async () => {
+    const result = await mockResult(SV.partlyCorrect);
+    const copied = buildClipboardText(result.claims[0]!, result, '0.1.0');
+    for (const entry of result.claims[0]!.sources) {
+      expect(copied).toContain(`, ${entry.hostname} (`);
+      expect(copied).toContain(`[${sourceKindText(entry, m)}]`);
+      expect(copied).toContain(entry.url);
+    }
+  });
+
+  it('en tom lista över invändningar får inte dölja att en källa talar emot', async () => {
+    const result = await resultFor(
+      response([
+        claim({
+          verdict: 'OBESTYRKT',
+          confidence: 'MEDEL',
+          contradicting: [],
+          sources: [source(), source({ stance: 'MOTSAGER' })],
+        }),
+      ]),
+    );
+    const copied = buildClipboardText(result.claims[0]!, result, '0.1.0');
+    const against = copied.slice(
+      copied.indexOf(`${m.labelAgainst}:`),
+      copied.indexOf(`${m.labelUncertain}:`),
+    );
+    expect(against).toContain(m.seeSources);
+    expect(against).not.toContain(m.noneListed);
+    // Utan någon sådan källa står det som förut att inget är angivet.
+    const plain = await resultFor(response([claim({ contradicting: [] })]));
+    const plainText = buildClipboardText(plain.claims[0]!, plain, '0.1.0');
+    expect(
+      plainText.slice(plainText.indexOf(`${m.labelAgainst}:`), plainText.indexOf(`${m.labelUncertain}:`)),
+    ).toContain(m.noneListed);
+  });
+
   it('kopierad text för påstående utan källor säger det uttryckligen', async () => {
     const result = await mockResult(SV.unknown);
     const text = buildClipboardText(result.claims[0]!, result, '0.1.0');
@@ -301,7 +448,9 @@ describe('kopiera faktaruta och rapportera fel', () => {
     );
     expect(report).toContain(SV.correct);
     expect(report).toContain('Siffran gäller 2022, inte 2023.');
-    expect(report).toContain('mock (syntetisk)');
+    // Att uppgifterna är syntetiska står på rapportens språk, inte hårdkodat.
+    expect(report).toContain('Provider: mock');
+    expect(report).toContain(m.syntheticTag);
     expect(buildErrorReport(result.claims[0]!, result, '0.1.0', '   ')).toContain(m.reportNoComment);
   });
 });

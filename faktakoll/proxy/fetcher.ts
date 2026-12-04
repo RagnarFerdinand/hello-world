@@ -143,7 +143,25 @@ function requestOnce(
   signal: AbortSignal,
   maxBytes: number,
 ): Promise<RawResponse> {
-  return new Promise<RawResponse>((resolve, reject) => {
+  return new Promise<RawResponse>((resolveRaw, rejectRaw) => {
+    // Löftet ska alltid avgöras – annars blir en granskning hängande för gott
+    // och tar upp en av proxyns platser. Allt som kan avsluta en hämtning går
+    // därför genom resolve/reject här, som bara verkar första gången.
+    let settled = false;
+    let gotResponse = false;
+    let decompressor: zlib.Gunzip | zlib.Inflate | zlib.BrotliDecompress | null = null;
+    const resolve = (value: RawResponse): void => {
+      if (settled) return;
+      settled = true;
+      resolveRaw(value);
+    };
+    const reject = (error: FetchError): void => {
+      // Sluta packa upp direkt: en "zip-bomb" ska inte få fortsätta dra processorkraft.
+      decompressor?.destroy();
+      if (settled) return;
+      settled = true;
+      rejectRaw(error);
+    };
     const client = url.protocol === 'https:' ? https : http;
     const request = client.request(
       url,
@@ -160,6 +178,7 @@ function requestOnce(
         },
       },
       (response) => {
+        gotResponse = true;
         const remote = response.socket.remoteAddress ?? '';
         if (remote !== '' && !policy.isPublicAddress(remote)) {
           response.destroy();
@@ -189,15 +208,15 @@ function requestOnce(
         }
 
         const encoding = header('content-encoding').toLowerCase().trim();
-        let stream: NodeJS.ReadableStream = response;
-        if (encoding === 'gzip' || encoding === 'x-gzip') stream = response.pipe(zlib.createGunzip());
-        else if (encoding === 'deflate') stream = response.pipe(zlib.createInflate());
-        else if (encoding === 'br') stream = response.pipe(zlib.createBrotliDecompress());
+        if (encoding === 'gzip' || encoding === 'x-gzip') decompressor = zlib.createGunzip();
+        else if (encoding === 'deflate') decompressor = zlib.createInflate();
+        else if (encoding === 'br') decompressor = zlib.createBrotliDecompress();
         else if (encoding !== '' && encoding !== 'identity') {
           response.destroy();
           reject(new FetchError('CONTENT_TYPE'));
           return;
         }
+        const stream: NodeJS.ReadableStream = decompressor ? response.pipe(decompressor) : response;
 
         const chunks: Buffer[] = [];
         let total = 0;
@@ -206,6 +225,8 @@ function requestOnce(
           if (done) return;
           done = true;
           resolve({ status, location: null, contentType, body: Buffer.concat(chunks) });
+          // Inget mer ska läsas eller packas upp när svaret är avgjort.
+          decompressor?.destroy();
         };
         stream.on('data', (chunk: Buffer) => {
           if (done) return;
@@ -228,11 +249,26 @@ function requestOnce(
         response.on('error', () => {
           if (!done) reject(new FetchError('NETWORK'));
         });
+        // Anslutningen stängdes innan hela svaret kommit.
+        response.on('close', () => {
+          if (!done && !response.complete) reject(new FetchError('NETWORK'));
+        });
       },
     );
     request.on('error', (error: NodeJS.ErrnoException) => {
       reject(error.code === 'EBLOCKED' ? new FetchError('BLOCKED') : new FetchError('NETWORK'));
     });
+    // Ett svar som byter protokoll (101) är inte en webbsida.
+    request.on('upgrade', (_response, socket) => {
+      socket.destroy();
+      reject(new FetchError('NETWORK'));
+    });
+    // Stängs förfrågan utan att något svar kommit ges inget "error" i alla
+    // lägen – utan den här raden skulle löftet då aldrig avgöras.
+    request.on('close', () => {
+      if (!gotResponse) reject(new FetchError('NETWORK'));
+    });
+    signal.addEventListener('abort', () => reject(new FetchError('NETWORK')), { once: true });
     request.end();
   });
 }
@@ -247,13 +283,24 @@ export function createPageFetcher(options: FetcherOptions): PageFetcher {
     async fetch(requestedUrl, { signal }) {
       const retrievedAt = now().toISOString();
       let current = requestedUrl;
-      let hostname = parseHttpUrl(requestedUrl)?.hostname ?? '';
+      // Den adress som redovisas utåt. Uppdateras bara med adresser som är
+      // giltiga http(s)-adresser av rimlig längd – en omdirigering till något
+      // annat får inte följa med ut i svaret.
+      const first = parseHttpUrl(requestedUrl);
+      let shownUrl = first?.href ?? requestedUrl;
+      let hostname = first?.hostname ?? '';
       const timeout = AbortSignal.timeout(options.timeoutMs);
       const combined = AbortSignal.any([signal, timeout]);
       try {
         for (let hop = 0; hop <= maxRedirects; hop += 1) {
+          const candidate = parseHttpUrl(current);
+          if (candidate) {
+            shownUrl = candidate.href;
+            hostname = candidate.hostname;
+          }
           const url = checkUrl(current, policy);
           current = url.href;
+          shownUrl = url.href;
           hostname = url.hostname;
           const response = await requestOnce(url, policy, combined, maxBytes);
           if (response.location !== null || REDIRECTS.has(response.status)) {
@@ -283,7 +330,7 @@ export function createPageFetcher(options: FetcherOptions): PageFetcher {
         return {
           ok: false,
           requestedUrl,
-          url: current,
+          url: shownUrl,
           hostname,
           reason,
           ...(failure.status === undefined ? {} : { status: failure.status }),

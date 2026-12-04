@@ -22,6 +22,7 @@ beforeEach(() => {
   });
 });
 afterEach(() => {
+  vi.useRealTimers();
   vi.unstubAllGlobals();
 });
 
@@ -128,6 +129,54 @@ describe('överlämning av markerad text (pending)', () => {
     expect(await takePending('sidepanel', 12, 1100)).toBeNull();
     expect(fake.stores.session.has(PENDING_KEY)).toBe(true);
     expect((await takePending('sidepanel', 11, 1100))?.text).toBe(SV.correct);
+  });
+
+  it('en nyare markering raderas inte av den som hämtar en äldre', async () => {
+    const fake = install();
+    const { storePending, takePending, clearPendingIfId } = await import('../../src/ext/pending');
+    const older = await storePending('äldre text', 'window', null, 1000);
+    const newer = await storePending('nyare text', 'window', null, 1200);
+    await clearPendingIfId(older.id);
+    expect(pendingOf(fake)?.id).toBe(newer.id);
+
+    // Kapplöpning: en ny markering hinner skrivas mellan läsning och radering.
+    const get = fake.chrome.storage.session.get;
+    let first = true;
+    fake.chrome.storage.session.get = async (key: string) => {
+      const value = await get(key);
+      if (first) {
+        first = false;
+        await storePending('senaste text', 'window', null, 1300);
+      }
+      return value;
+    };
+    expect((await takePending('window', null, 1250))?.text).toBe('nyare text');
+    expect(pendingOf(fake)?.text).toBe('senaste text');
+    fake.chrome.storage.session.get = get;
+    await clearPendingIfId(pendingOf(fake)?.id ?? '');
+    expect(fake.stores.session.has(PENDING_KEY)).toBe(false);
+  });
+
+  it('gamla, framtidsdaterade och ogiltiga poster rensas – en färsk post ligger kvar', async () => {
+    const fake = install();
+    const { storePending, clearStalePending } = await import('../../src/ext/pending');
+    await storePending(SV.correct, 'sidepanel', 11, 1000);
+    await clearStalePending(1000 + LIMITS.pendingMaxAgeMs);
+    expect(pendingOf(fake)?.text).toBe(SV.correct);
+    await clearStalePending(1000 + LIMITS.pendingMaxAgeMs + 1);
+    expect(fake.stores.session.has(PENDING_KEY)).toBe(false);
+
+    await storePending(SV.correct, 'window', null, 60_000);
+    await clearStalePending(1000);
+    expect(fake.stores.session.has(PENDING_KEY)).toBe(false);
+
+    fake.stores.session.set(PENDING_KEY, { text: 'trasig post' });
+    await clearStalePending(1000);
+    expect(fake.stores.session.has(PENDING_KEY)).toBe(false);
+    // Utan post görs ingenting.
+    fake.log.calls.length = 0;
+    await clearStalePending(1000);
+    expect(fake.log.calls).toEqual(['storage.session.get']);
   });
 
   it('en jättelik markering kapas redan vid mottagandet', async () => {
@@ -239,11 +288,15 @@ describe('service workern', () => {
   it('lämnar inte kvar texten om lagringen fallerar, och kraschar inte', async () => {
     const fake = await boot();
     const failing = install({ storageFails: true });
-    void failing;
     expect(() =>
       fake.fire.clicked({ menuItemId: 'faktakoll-granska:sidepanel', selectionText: SV.correct }, TAB),
     ).not.toThrow();
     await settle();
+    // Ingenting skrevs, varken före eller efter felet, och inget fönster öppnades för en text som inte finns.
+    expect(failing.log.sessionWrites).toEqual([]);
+    expect(failing.stores.session.has(PENDING_KEY)).toBe(false);
+    expect(fake.stores.session.has(PENDING_KEY)).toBe(false);
+    expect(failing.log.windowsCreated).toEqual([]);
   });
 
   it('ignorerar klick på andra menyalternativ och konstiga värden', async () => {
@@ -303,6 +356,85 @@ describe('service workern', () => {
       'text',
       'windowId',
     ]);
+  });
+
+  it('en markering som ingen panel hämtar raderas av sig själv efter tidsgränsen', async () => {
+    const fake = await boot();
+    // Falska klockor först efter starten: hjälpfunktionen settle() behöver riktiga.
+    vi.useFakeTimers();
+    try {
+      fake.fire.clicked({ menuItemId: 'faktakoll-granska:sidepanel', selectionText: 'första' }, TAB);
+      await vi.advanceTimersByTimeAsync(10);
+      const first = pendingOf(fake);
+      expect(first?.text).toBe('första');
+
+      // En minut senare markeras något nytt. Den äldre postens tidsgräns får inte radera den nya.
+      await vi.advanceTimersByTimeAsync(60_000);
+      fake.fire.clicked({ menuItemId: 'faktakoll-granska:sidepanel', selectionText: 'andra' }, TAB);
+      await vi.advanceTimersByTimeAsync(10);
+      expect(pendingOf(fake)?.text).toBe('andra');
+      await vi.advanceTimersByTimeAsync(LIMITS.pendingMaxAgeMs - 60_000);
+      expect(pendingOf(fake)?.text).toBe('andra');
+
+      await vi.advanceTimersByTimeAsync(60_000);
+      expect(fake.stores.session.has(PENDING_KEY)).toBe(false);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('när service workern startar om rensas en för gammal post, men en färsk ligger kvar till panelen', async () => {
+    const stale = install();
+    const { storePending } = await import('../../src/ext/pending');
+    await storePending(SV.correct, 'sidepanel', 11, Date.now() - LIMITS.pendingMaxAgeMs - 1000);
+    await import('../../src/ext/background');
+    await settle();
+    expect(stale.stores.session.has(PENDING_KEY)).toBe(false);
+
+    vi.resetModules();
+    const fresh = install();
+    const again = await import('../../src/ext/pending');
+    await again.storePending(SV.correct, 'sidepanel', 11);
+    await import('../../src/ext/background');
+    await settle();
+    expect(pendingOf(fresh)?.text).toBe(SV.correct);
+  });
+
+  it('en markering inne i sidopanelen (utan fönster) lämnas över en enda gång, till ett eget fönster', async () => {
+    const fake = await boot();
+    fake.log.sessionWrites.length = 0;
+    fake.fire.clicked(
+      { menuItemId: 'faktakoll-granska:sidepanel', selectionText: SV.correct },
+      {
+        id: -1,
+        windowId: -1,
+      },
+    );
+    await settle();
+    expect(fake.log.sidePanelOpen).toEqual([]);
+    // Ingen post skrivs för sidopanelen – annars skulle en öppen panel och det nya fönstret båda ta emot texten.
+    expect(fake.log.sessionWrites).toHaveLength(1);
+    expect(pendingOf(fake)).toMatchObject({ target: 'window', windowId: null, text: SV.correct });
+    expect(fake.log.windowsCreated).toHaveLength(1);
+  });
+
+  it('menyn byggs om i tur och ordning även när inställningarna ändras tätt', async () => {
+    const fake = await boot();
+    fake.log.calls.length = 0;
+    // Utan att vänta emellan: ombyggnaderna får inte flätas in i varandra.
+    for (const uiLanguage of ['en', 'sv', 'en', 'sv', 'en']) {
+      void fake.chrome.storage.local.set({ [SETTINGS_KEY]: { uiLanguage } });
+    }
+    await settle(20);
+    // Aldrig två menyalternativ samtidigt, och det sista språket gäller.
+    expect(fake.log.menus).toEqual([
+      { id: 'faktakoll-granska:sidepanel', title: 'Fact-check selected text', contexts: ['selection'] },
+    ]);
+    const menuCalls = fake.log.calls.filter((call) => call.startsWith('contextMenus.'));
+    expect(menuCalls.length).toBeGreaterThan(0);
+    menuCalls.forEach((call, index) =>
+      expect(call).toBe(index % 2 === 0 ? 'contextMenus.removeAll' : 'contextMenus.create'),
+    );
   });
 
   it('rensar eventuell kvarglömd text vid installation och start', async () => {

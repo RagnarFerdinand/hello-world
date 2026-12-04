@@ -50,6 +50,39 @@ describe('ProxyProvider mot en lokal server', () => {
     }
   });
 
+  it('anropet görs utan kakor, cache, referrer och omdirigeringar – och går att avbryta', async () => {
+    const calls: Array<{ input: string; init: RequestInit }> = [];
+    const provider = new ProxyProvider('http://127.0.0.1:8787', (input, init) => {
+      const url = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url;
+      calls.push({ input: url, init: init ?? {} });
+      return Promise.resolve(
+        new Response(JSON.stringify(response([claim()])), {
+          status: 200,
+          headers: { 'Content-Type': 'application/json' },
+        }),
+      );
+    });
+    const controller = new AbortController();
+    await provider.check(REQUEST, { signal: controller.signal });
+    expect(calls).toHaveLength(1);
+    const [{ input, init }] = calls as [{ input: string; init: RequestInit }];
+    expect(input).toBe('http://127.0.0.1:8787/v1/fact-check');
+    expect(init).toMatchObject({
+      method: 'POST',
+      credentials: 'omit',
+      cache: 'no-store',
+      redirect: 'error',
+      referrerPolicy: 'no-referrer',
+      mode: 'cors',
+    });
+    expect(init.signal).toBeInstanceOf(AbortSignal);
+    expect(new Headers(init.headers).get('content-type')).toBe('application/json');
+    // Inga huvuden som bär identitet: bara innehållstyp och önskat svarsformat.
+    expect([...new Headers(init.headers).keys()].sort()).toEqual(['accept', 'content-type']);
+    expect(typeof init.body).toBe('string');
+    expect(JSON.parse(typeof init.body === 'string' ? init.body : '{}')).toEqual(REQUEST);
+  });
+
   it('ett giltigt svar går igenom validering och evidensregler', async () => {
     const proxy = await server((_request, res) =>
       json(

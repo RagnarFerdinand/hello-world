@@ -143,7 +143,10 @@ test.describe('tangentbord, fokus och skärmläsare', () => {
     await context.grantPermissions(['clipboard-read', 'clipboard-write']);
     const panel = await factCheck(context, SV.false);
     await expect(panel.locator('#result-summary')).toBeFocused();
-    await expect(panel.locator('#status')).toHaveText(await panel.locator('#result-summary').innerText());
+    await expect(panel.locator('#result-summary')).toContainText('1 uttalande');
+    // Fokus flyttas till sammanfattningen, som då läses upp. Samma text läggs
+    // inte också i statusraden – annars läses den två gånger.
+    await expect(panel.locator('#status')).toBeEmpty();
     await expect(panel.locator('#status')).toHaveAttribute('aria-live', 'polite');
 
     // Tabba från sammanfattningen: första stoppet är en källänk, därefter knapparna.
@@ -221,7 +224,13 @@ test.describe('tangentbord, fokus och skärmläsare', () => {
     await setSettings(context, { providerMode: 'proxy', proxyUrl: proxy.origin });
     const panel = await factCheck(context, SV.correct);
     await expect(panel.locator('#consent-title')).toBeFocused();
-    await expect(panel.locator('#status')).toHaveText(sv.consentTitle);
+    await expect(panel.locator('#consent-title')).toHaveText(sv.consentTitle);
+    // Rubriken har fokus och läses upp; statusraden upprepar den inte.
+    await expect(panel.locator('#status')).toBeEmpty();
+    // Förhandsvisningen av texten som ska skickas går att nå och rulla med tangentbordet.
+    await panel.keyboard.press('Tab');
+    await expect(panel.locator('#consent-preview')).toBeFocused();
+    await expect(panel.locator('#consent-preview')).toHaveText(SV.correct);
     await panel.keyboard.press('Tab');
     await expect(panel.getByRole('button', { name: sv.consentSend })).toBeFocused();
     await panel.keyboard.press('Tab');
@@ -244,10 +253,14 @@ test.describe('tangentbord, fokus och skärmläsare', () => {
       // Text + tecken; tecknet är dolt för skärmläsare, texten är det inte.
       await expect(badge.locator('.verdict-icon')).toHaveAttribute('aria-hidden', 'true');
       expect((await badge.innerText()).replace(/^\S\s+/, '').length).toBeGreaterThan(5);
-      await expect(claim.locator('.verdict-line .visually-hidden')).toHaveText(`${sv.labelVerdict}:`);
+      await expect(claim.locator('.verdict-line .visually-hidden').first()).toHaveText(`${sv.labelVerdict}:`);
+      // Typen av uttalande (åsikt, värdering …) har också en utskriven ledtext.
+      for (const tag of await claim.locator('.kind-tag').all()) {
+        await expect(tag.locator('.visually-hidden')).toHaveText(`${sv.labelKind}:`);
+      }
       // Varje faktaruta är en egen, namngiven region med rubrik.
       const labelledBy = await claim.getAttribute('aria-labelledby');
-      await expect(panel.locator(`#${labelledBy}`)).toHaveText(/Påstående \d av 4/);
+      await expect(panel.locator(`#${labelledBy}`)).toHaveText(/Uttalande \d av 4/);
     }
     // Rubrikstrukturen hoppar inte över nivåer.
     const levels = await panel

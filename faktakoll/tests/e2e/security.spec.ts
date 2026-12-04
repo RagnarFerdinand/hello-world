@@ -1,5 +1,7 @@
+import { readdirSync, readFileSync } from 'node:fs';
+import path from 'node:path';
 import { INJECTIONS, SV, XSS_PAYLOADS } from '../fixtures/samples';
-import { claims, expect, factCheck, openExtensionPage, selectParagraph, sv, test } from './fixtures';
+import { claims, DIST, expect, factCheck, openExtensionPage, selectParagraph, sv, test } from './fixtures';
 
 test.describe('strikt CSP i tilläggets sidor', () => {
   for (const file of ['panel.html?view=window', 'options.html']) {
@@ -263,5 +265,14 @@ test.describe('webbsidor kommer inte åt tillägget', () => {
       return area.getAccessLevel ? await area.getAccessLevel() : 'TRUSTED_CONTEXTS';
     });
     expect(level).toBe('TRUSTED_CONTEXTS');
+    // Kontrollen ovan säger inget i webbläsare som saknar läsmetoden. Det som
+    // faktiskt avgör saken är att tillägget aldrig ändrar nivån:
+    const scripts = readdirSync(DIST).filter((file) => file.endsWith('.js'));
+    expect(scripts.length).toBeGreaterThanOrEqual(3);
+    for (const file of scripts) {
+      expect(readFileSync(path.join(DIST, file), 'utf8'), file).not.toMatch(
+        /setAccessLevel|UNTRUSTED_CONTEXTS/,
+      );
+    }
   });
 });

@@ -10,11 +10,11 @@ Grundhållning: markerad text, svar från leverantören och innehåll på hämta
 
 ### 1. En webbsida försöker utnyttja tillägget
 
-| Hot                                                    | Skydd                                                                                                                                                         |
-| ------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Sidan vill få tillägget att läsa eller ändra något     | Tillägget har inga värdbehörigheter och inga innehållsskript. Det kan inte röra sidor.                                                                         |
+| Hot                                                     | Skydd                                                                                                                                                                |
+| ------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Sidan vill få tillägget att läsa eller ändra något      | Tillägget har inga värdbehörigheter och inga innehållsskript. Det kan inte röra sidor.                                                                               |
 | Sidan vill starta en granskning eller läsa ett resultat | Tillägget tar inte emot meddelanden från sidor (`externally_connectable` saknas) och har inga `web_accessible_resources`; dess sidor kan inte ramas in eller hämtas. |
-| Sidan vill komma åt den väntande texten                | Texten ligger i `chrome.storage.session` med standardnivån `TRUSTED_CONTEXTS` – bara tilläggets egna sidor når den.                                            |
+| Sidan vill komma åt den väntande texten                 | Texten ligger i `chrome.storage.session` med standardnivån `TRUSTED_CONTEXTS` – bara tilläggets egna sidor når den.                                                  |
 
 ### 2. Skadlig text i markeringen eller i ett svar (XSS)
 
@@ -51,14 +51,14 @@ Det här minskar risken men tar inte bort den – se [LIMITATIONS.md](LIMITATION
 
 ### 6. Den lokala proxyn
 
-| Hot                                                               | Skydd                                                                                                                                                |
-| ----------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------- |
-| En annan dator anropar proxyn                                     | Lyssnar enbart på `127.0.0.1`.                                                                                                                       |
-| En webbsida anropar proxyn från din webbläsare                    | Bara ursprung i `ALLOWED_ORIGINS` (exakta `chrome-extension://<id>`, inga jokertecken) släpps in. Saknad eller annan `Origin` → 403, före allt annat. |
-| DNS-rebinding (ett domännamn pekas om till 127.0.0.1)             | `Host` måste vara exakt `127.0.0.1:<port>` eller `localhost:<port>`.                                                                                 |
-| Överbelastning eller skenande kostnader                           | Högst 6 granskningar per minut (inställbart), begränsad samtidighet, högst 64 kB per anrop, total tidsgräns.                                         |
-| Felaktig indata                                                   | Strikt schema: okända fält avvisas; bara `application/json`.                                                                                         |
-| Proxyn luras att hämta interna adresser (SSRF)                    | Se nedan.                                                                                                                                            |
+| Hot                                                   | Skydd                                                                                                                                                 |
+| ----------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------- |
+| En annan dator anropar proxyn                         | Lyssnar enbart på `127.0.0.1`.                                                                                                                        |
+| En webbsida anropar proxyn från din webbläsare        | Bara ursprung i `ALLOWED_ORIGINS` (exakta `chrome-extension://<id>`, inga jokertecken) släpps in. Saknad eller annan `Origin` → 403, före allt annat. |
+| DNS-rebinding (ett domännamn pekas om till 127.0.0.1) | `Host` måste vara exakt `127.0.0.1:<port>` eller `localhost:<port>`.                                                                                  |
+| Överbelastning eller skenande kostnader               | Högst 6 granskningar per minut (inställbart), begränsad samtidighet, högst 64 kB per anrop, total tidsgräns.                                          |
+| Felaktig indata                                       | Strikt schema: okända fält avvisas; bara `application/json`.                                                                                          |
+| Proxyn luras att hämta interna adresser (SSRF)        | Se nedan.                                                                                                                                             |
 
 **Sidhämtningen** (`proxy/fetcher.ts`, `proxy/ssrf.ts`):
 

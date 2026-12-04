@@ -125,6 +125,11 @@ async function testConnection(): Promise<void> {
       referrerPolicy: 'no-referrer',
       signal: AbortSignal.timeout(5000),
     });
+    if (response.status === 403) {
+      // Proxyn finns men känner inte igen tillägget – det vanligaste felet första gången.
+      testResult.textContent = m.optTestForbidden;
+      return;
+    }
     const health = validate(HealthSchema, await response.json());
     if (!response.ok || !health) throw new Error('health');
     testResult.textContent = fill(m.optTestOk, { backend: capLength(cleanInline(health.backend), 60) });
@@ -145,12 +150,19 @@ async function init(): Promise<void> {
     });
   }
   byId('test').addEventListener('click', () => void testConnection());
+  const saveFailed = (): void => {
+    saveResult.textContent = m.optSaveFailed;
+  };
   byId('reset').addEventListener('click', () => {
-    void saveSettings(DEFAULT_SETTINGS).then(() => {
+    saveSettings(DEFAULT_SETTINGS).then(() => {
       applyText(DEFAULT_SETTINGS.uiLanguage);
       fillForm(DEFAULT_SETTINGS);
+      // Gamla felmeddelanden gäller inte de återställda värdena.
+      setError(proxyUrl, 'proxyUrl-error', '');
+      setError(timeoutSeconds, 'timeout-error', '');
+      testResult.textContent = '';
       saveResult.textContent = m.optResetDone;
-    });
+    }, saveFailed);
   });
   form.addEventListener('submit', (event) => {
     event.preventDefault();
@@ -160,11 +172,11 @@ async function init(): Promise<void> {
       form.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus();
       return;
     }
-    void saveSettings(next).then(() => {
+    saveSettings(next).then(() => {
       applyText(next.uiLanguage);
       fillForm(next);
       saveResult.textContent = m.optSaved;
-    });
+    }, saveFailed);
   });
   document.body.dataset['ready'] = 'true';
 }

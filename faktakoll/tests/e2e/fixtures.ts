@@ -67,6 +67,10 @@ export const PROXY_PAGE_B = 'https://tidning.example/nyheter/befolkning';
 const PROXY_TEXT =
   'Folkmängden i Exempelköpings kommun uppgick den 31 december 2023 till 52 300 personer enligt registret.';
 const PROXY_QUOTE = 'uppgick den 31 december 2023 till 52 300 personer';
+// En annan sida med egen formulering: två sidor med samma text räknas som en källa.
+const PROXY_TEXT_B =
+  'Vid årsskiftet 2023/2024 bodde 52 300 personer i Exempelköpings kommun, skriver den syntetiska tidningen.';
+const PROXY_QUOTE_B = 'bodde 52 300 personer i Exempelköpings kommun';
 
 interface Fixtures {
   context: BrowserContext;
@@ -180,7 +184,7 @@ export const test = base.extend<Fixtures>({
               assessment('c1', {
                 sources: [
                   cite('c1-s1', PROXY_QUOTE, { tier: 'OFFICIELL_STATISTIK' }),
-                  cite('c1-s2', PROXY_QUOTE),
+                  cite('c1-s2', PROXY_QUOTE_B),
                 ],
               }),
             ],
@@ -201,7 +205,7 @@ export const test = base.extend<Fixtures>({
         // med hämtningstid i framtiden stryks av tilläggets kontroller.
         fetcher: fakeFetcher({
           [PROXY_PAGE_A]: opened(PROXY_PAGE_A, PROXY_TEXT, { retrievedAt: new Date().toISOString() }),
-          [PROXY_PAGE_B]: opened(PROXY_PAGE_B, PROXY_TEXT, { retrievedAt: new Date().toISOString() }),
+          [PROXY_PAGE_B]: opened(PROXY_PAGE_B, PROXY_TEXT_B, { retrievedAt: new Date().toISOString() }),
         }),
         log: (event) => logs.push(event),
       });

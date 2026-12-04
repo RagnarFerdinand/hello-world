@@ -4,21 +4,80 @@ import { LIMITS } from './limits';
  * Rensar opålitlig text för säker hantering och visning:
  * - NFC-normalisering och reparation av trasiga surrogatpar
  * - tar bort styrtecken (utom radbrytning och tabb)
- * - tar bort osynliga formattecken (bidi-styrning, taggtecken, BOM m.m.)
- *   som kan användas för att dölja instruktioner eller förvränga visningen
+ * - tar bort osynliga tecken (bidi-styrning, taggtecken, BOM, variantväljare,
+ *   utfyllnadstecken m.m.) som kan användas för att dölja instruktioner eller
+ *   förvränga visningen
+ * - begränsar staplade kombinerande tecken ("zalgo")
+ *
+ * ZWNJ och ZWJ behålls eftersom de behövs i vissa skriftsystem; de tas i
+ * stället bort i jämförelseformen (foldForMatching) som mönsterkontrollerna
+ * använder.
  */
 export function cleanText(input: string): string {
   let text = typeof input.toWellFormed === 'function' ? input.toWellFormed() : input;
   text = text.normalize('NFC').replace(/\r\n?/g, '\n');
   // Styrtecken (kategori Cc) utom \n och \t.
   text = text.replace(/[^\P{Cc}\n\t]/gu, '');
-  // Formattecken (kategori Cf) utom ZWNJ/ZWJ som behövs i vissa skriftsystem.
+  // Formattecken (kategori Cf) utom ZWNJ/ZWJ.
   text = text.replace(/[^\P{Cf}\u200C\u200D]/gu, '');
+  // Övriga tecken som normalt inte syns (variantväljare, hangul-utfyllnad m.m.)
+  // samt blindskriftens tomma cell, som ser ut som ett blanksteg.
+  text = text.replace(/[^\P{Default_Ignorable_Code_Point}\u200C\u200D]/gu, '').replace(/\u2800/g, ' ');
+  // Högst tre kombinerande tecken i följd.
+  text = text.replace(/(\p{M}{3})\p{M}+/gu, '$1');
   // Rad- och styckeavgränsare som kan bryta visning.
   text = text.replace(/[\u2028\u2029]/g, '\n');
   text = text.replace(/[ \t\u00A0]+/g, ' ');
   text = text.replace(/ ?\n ?/g, '\n').replace(/\n{3,}/g, '\n\n');
   return text.trim();
+}
+
+/** Vanliga kyrilliska och grekiska bokstäver som ser ut som latinska. */
+const CONFUSABLES: Record<string, string> = {
+  а: 'a',
+  е: 'e',
+  о: 'o',
+  р: 'p',
+  с: 'c',
+  х: 'x',
+  у: 'y',
+  і: 'i',
+  ј: 'j',
+  ѕ: 's',
+  һ: 'h',
+  ԁ: 'd',
+  ԛ: 'q',
+  ԝ: 'w',
+  к: 'k',
+  м: 'm',
+  т: 't',
+  в: 'b',
+  н: 'h',
+  ο: 'o',
+  α: 'a',
+  ε: 'e',
+  ι: 'i',
+  κ: 'k',
+  ν: 'v',
+  ρ: 'p',
+  τ: 't',
+  υ: 'u',
+  χ: 'x',
+};
+
+/**
+ * Jämförelseform för mönsterkontroller (styrförsök, personomdömen): gemener,
+ * kompatibilitetsnormalisering, inga osynliga tecken eller lösa kombinerande
+ * tecken, och förväxlingsbara bokstäver översatta till latinska. Används
+ * aldrig för visning.
+ */
+export function foldForMatching(input: string): string {
+  return cleanText(input)
+    .normalize('NFKC')
+    .replace(/[\u200C\u200D]/g, '')
+    .replace(/\p{M}+/gu, '')
+    .toLowerCase()
+    .replace(/[\u0370-\u03ff\u0400-\u052f]/g, (char) => CONFUSABLES[char] ?? char);
 }
 
 /** Som cleanText men alltid på en rad. */

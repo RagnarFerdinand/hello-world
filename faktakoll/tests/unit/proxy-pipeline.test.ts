@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { BackendError } from '../../proxy/llm/backend';
 import { runProxyFactCheck, type PipelineConfig } from '../../proxy/pipeline';
-import { NO_EVIDENCE } from '../../proxy/strings';
+import { NO_EVIDENCE, NOTES } from '../../proxy/strings';
 import { SCHEMA_VERSION } from '../../src/core/limits';
 import { runFactCheck } from '../../src/core/pipeline';
 import { ProviderResponseSchema, validate } from '../../src/core/schema';
@@ -28,7 +28,7 @@ const URL_B = 'https://tidning.example/nyheter/befolkning';
 const TEXT_A =
   'Folkmängden i Exempelköpings kommun uppgick den 31 december 2023 till 52 300 personer enligt befolkningsregistret. Det är en ökning med 410 personer jämfört med året innan.';
 const TEXT_B =
-  'Enligt den officiella statistiken hade Exempelköpings kommun 52 300 invånare vid årsskiftet. Kommunen har vuxit varje år sedan 2015, skriver tidningen.';
+  'Enligt den officiella statistiken hade Exempelköpings kommun 52 300 invånare vid årsskiftet 2023/2024. Kommunen har vuxit varje år sedan 2015, skriver tidningen.';
 const QUOTE_A = 'uppgick den 31 december 2023 till 52 300 personer';
 const QUOTE_B = 'hade Exempelköpings kommun 52 300 invånare vid årsskiftet';
 
@@ -112,17 +112,39 @@ describe('proxyns flöde: sök → öppna → bedöm → kontrollera', () => {
       ['c1-s2', URL_B, TEXT_B],
     ]);
 
-    // Hela vägen genom tilläggets validering och evidensregler.
+    // Hela vägen genom tilläggets validering och evidensregler. Två oberoende
+    // källor räcker för "belagt", men ingen av dem är en källa på den fasta
+    // listan över myndigheter – då kan säkerheten inte vara hög.
     const outcome = await throughExtension(response);
     expect(outcome.ok).toBe(true);
     if (outcome.ok) {
       expect(outcome.result.claims[0]).toMatchObject({
         verdict: 'BELAGT',
-        confidence: 'HOG',
+        confidence: 'MEDEL',
         originalVerdict: null,
       });
+      expect(outcome.result.claims[0]?.systemNotes).toContain('NO_CONFIRMED_TIER');
       expect(outcome.result.provider.synthetic).toBe(false);
     }
+  });
+
+  it('med en myndighetskälla på den fasta listan kan säkerheten vara hög', async () => {
+    const backend = fakeBackend({
+      discover: discovery([{ claim: CLAIM, urls: [URL_A, URL_B] }]),
+      assess: { assessments: [supported()] },
+    });
+    const { response } = await run(backend, twoPages(), { authorityDomains: ['statistik.example'] });
+    expect(response.claims[0]?.sources.map((source) => source.tier)).toEqual([
+      'OFFICIELL_STATISTIK',
+      'JOURNALISTIK',
+    ]);
+    const outcome = await throughExtension(response);
+    expect(outcome.ok && outcome.result.claims[0]).toMatchObject({
+      verdict: 'BELAGT',
+      confidence: 'HOG',
+      originalVerdict: null,
+      systemNotes: [],
+    });
   });
 
   it('svarar på engelska med engelska fasta texter', async () => {
@@ -187,10 +209,15 @@ describe('källor får inte hittas på', () => {
     expect(claim?.sources.map((source) => source.url)).toEqual([URL_A]);
     expect(claim?.uncertainties[0]).toMatch(/1 källhänvisning\(ar\) ströks automatiskt/);
 
-    // Tilläggets regler sänker sedan säkerheten: en ensam källa räcker inte för "Hög".
+    // Tilläggets regler godtar inte en ensam källa som inte är myndighet eller
+    // officiell statistik som oberoende bekräftelse: etiketten sänks.
     const outcome = await throughExtension(response);
-    expect(outcome.ok && outcome.result.claims[0]?.confidence).toBe('MEDEL');
-    expect(outcome.ok && outcome.result.claims[0]?.systemNotes).toContain('SINGLE_SOURCE');
+    expect(outcome.ok && outcome.result.claims[0]).toMatchObject({
+      verdict: 'OBESTYRKT',
+      originalVerdict: 'BELAGT',
+      confidence: 'LAG',
+    });
+    expect(outcome.ok && outcome.result.claims[0]?.systemNotes).toContain('NOT_CORROBORATED');
   });
 
   it.each([
@@ -741,7 +768,15 @@ describe('politisk symmetri i proxyns kontroll', () => {
       const outputs: string[] = [];
       for (const actor of ACTORS) {
         const claimText = `${actor} uppger att arbetslösheten i Exempelköping var 6,1 procent 2023.`;
+        // Två olika sidor med olika formuleringar – annars vore de en och samma källa.
         const pageText = `Arbetslösheten i Exempelköping var 6,1 procent under 2023 enligt den syntetiska arbetsmarknadsstatistiken. ${actor} har kommenterat siffran.`;
+        const otherText = `Årsmedeltalet för arbetslösheten i Exempelköping 2023 blev 6,1 procent, visar den syntetiska årsrapporten. ${actor} nämns i rapportens förord.`;
+        const second =
+          verdict === 'MOTSAGS_AV_KALLOR'
+            ? 'MOTSAGER'
+            : verdict === 'MISSVISANDE_UTAN_SAMMANHANG'
+              ? 'NYANSERAR'
+              : 'STODER';
         const backend = fakeBackend({
           discover: discovery([{ claim: claimText, urls: [URL_A, URL_B] }]),
           assess: {
@@ -751,17 +786,21 @@ describe('politisk symmetri i proxyns kontroll', () => {
                 sources: [
                   cite('c1-s1', 'Arbetslösheten i Exempelköping var 6,1 procent under 2023', {
                     stance: verdict === 'MOTSAGS_AV_KALLOR' ? 'MOTSAGER' : 'STODER',
+                    tier: 'OFFICIELL_STATISTIK',
                   }),
-                  cite('c1-s2', 'Arbetslösheten i Exempelköping var 6,1 procent under 2023', {
-                    stance: verdict === 'MOTSAGS_AV_KALLOR' ? 'MOTSAGER' : 'STODER',
+                  cite('c1-s2', 'arbetslösheten i Exempelköping 2023 blev 6,1 procent', {
+                    stance: second,
+                    tier: 'OFFICIELL_STATISTIK',
                   }),
                 ],
               }),
             ],
           },
         });
-        const fetcher = fakeFetcher({ [URL_A]: opened(URL_A, pageText), [URL_B]: opened(URL_B, pageText) });
-        const { response, stats } = await run(backend, fetcher);
+        const fetcher = fakeFetcher({ [URL_A]: opened(URL_A, pageText), [URL_B]: opened(URL_B, otherText) });
+        const { response, stats } = await run(backend, fetcher, {
+          authorityDomains: ['statistik.example', 'tidning.example'],
+        });
         const outcome = await runFactCheck(claimText, fixedProvider(response), {
           language: 'sv',
           now,
@@ -785,5 +824,178 @@ describe('loggstatistiken', () => {
     const { stats } = await run(backend, twoPages());
     for (const value of Object.values(stats)) expect(typeof value).toBe('number');
     expect(JSON.stringify(stats)).not.toMatch(/Exempelköping|example|52/);
+  });
+});
+
+describe('att utdraget står på sidan betyder inte att sidan stöder påståendet', () => {
+  const URL_C = 'https://nyheter.example/artikel';
+  const QUOTE = 'Exempelköpings kommun hade 52 300 invånare vid utgången av 2023';
+
+  /** Kör ett påstående mot sidor med given text; modellen påstår att alla stöder det. */
+  async function withPages(texts: string[], config: Partial<PipelineConfig> = {}, text = CLAIM) {
+    const urls = [URL_A, URL_B, URL_C].slice(0, texts.length);
+    const backend = fakeBackend({
+      discover: discovery([{ claim: CLAIM, urls }]),
+      assess: {
+        assessments: [assessment('c1', { sources: urls.map((_, index) => cite(`c1-s${index + 1}`, QUOTE)) })],
+      },
+    });
+    const pages = Object.fromEntries(urls.map((url, index) => [url, opened(url, texts[index] ?? '')]));
+    const { response } = await run(backend, fakeFetcher(pages), config, request(text));
+    const outcome = await runFactCheck(text, fixedProvider(response), { language: 'sv', now });
+    if (!outcome.ok) throw new Error(outcome.error.code);
+    return { claim: response.claims[0]!, checked: outcome.result.claims[0]! };
+  }
+
+  it('sidor som bara återger uttalandet: modellens "belagt" blir "obestyrkt"', async () => {
+    const { claim, checked } = await withPages([
+      `Kommunalrådet sa att ${QUOTE}. Uppgiften har inte kunnat bekräftas.`,
+      `– Jag kan säga att ${QUOTE}, säger kommunalrådet till den syntetiska tidningen.`,
+    ]);
+    // Proxyn lämnar modellens etikett orörd men räknar inte sidorna som stöd …
+    expect(claim.verdict).toBe('BELAGT');
+    expect(claim.sources.map((source) => source.stance)).toEqual(['NYANSERAR', 'NYANSERAR']);
+    expect(claim.uncertainties).toContain(NOTES.reportedSpeech.sv);
+    // … och tilläggets regler sänker därför bedömningen.
+    expect(checked).toMatchObject({ verdict: 'OBESTYRKT', originalVerdict: 'BELAGT', confidence: 'LAG' });
+    expect(checked.explanation).toBe('');
+  });
+
+  it('en sida som avfärdar uppgiften räknas inte som stöd', async () => {
+    const { claim, checked } = await withPages([
+      `Det är en myt att ${QUOTE}. Rätt siffra finns i registret.`,
+    ]);
+    expect(claim.sources[0]?.stance).toBe('NYANSERAR');
+    expect(claim.uncertainties).toContain(NOTES.dismissed.sv);
+    expect(checked.verdict).not.toBe('BELAGT');
+  });
+
+  it('en sida där påståendets tal inte finns räknas inte som stöd', async () => {
+    const backend = fakeBackend({
+      discover: discovery([{ claim: CLAIM, urls: [URL_A, URL_B] }]),
+      assess: {
+        assessments: [
+          assessment('c1', {
+            sources: [
+              cite('c1-s1', 'uppgick den 31 december 2023 till 49 800 personer', {
+                tier: 'OFFICIELL_STATISTIK',
+              }),
+              cite('c1-s2', 'hade Exempelköpings kommun 52 300 invånare vid årsskiftet'),
+            ],
+          }),
+        ],
+      },
+    });
+    const fetcher = fakeFetcher({
+      [URL_A]: opened(
+        URL_A,
+        'Folkmängden uppgick den 31 december 2023 till 49 800 personer enligt registret.',
+      ),
+      [URL_B]: opened(URL_B, 'Enligt tidningen hade Exempelköpings kommun 52 300 invånare vid årsskiftet.'),
+    });
+    const { response } = await run(backend, fetcher, { authorityDomains: ['statistik.example'] });
+    // Den ena sidan har en annan siffra, den andra saknar årtalet.
+    expect(response.claims[0]?.sources.map((source) => source.stance)).toEqual(['NYANSERAR', 'NYANSERAR']);
+    expect(response.claims[0]?.uncertainties).toContain(NOTES.numbersMissing.sv);
+    const outcome = await throughExtension(response);
+    expect(outcome.ok && outcome.result.claims[0]?.verdict).toBe('OBESTYRKT');
+  });
+
+  it('en sida som innehåller hela den markerade texten kan inte bekräfta sig själv', async () => {
+    const selection = `${CLAIM} Det är den högsta siffran någonsin, och ökningen väntas fortsätta under de kommande åren enligt inlägget.`;
+    expect(selection.length).toBeGreaterThanOrEqual(120);
+    const copy = `Delat inlägg: ${selection} Dela gärna vidare.`;
+    const { claim, checked } = await withPages([copy, `Samma text igen. ${selection}`], {}, selection);
+    expect(claim.sources.map((source) => source.role)).toEqual(['PARTSKALLA', 'PARTSKALLA']);
+    expect(claim.uncertainties).toContain(NOTES.sameText.sv);
+    expect(checked).toMatchObject({ verdict: 'OBESTYRKT', originalVerdict: 'BELAGT' });
+    expect(checked.systemNotes).toEqual(
+      expect.arrayContaining(['NO_INDEPENDENT_SUPPORT', 'PARTY_SOURCE_LIMITED']),
+    );
+  });
+
+  it('kontrollerna kan bara försvaga en källa – en motsägande eller nyanserande källa uppvärderas aldrig', async () => {
+    const backend = fakeBackend({
+      discover: discovery([{ claim: CLAIM, urls: [URL_A, URL_B] }]),
+      assess: {
+        assessments: [
+          assessment('c1', {
+            verdict: 'OBESTYRKT',
+            confidence: 'LAG',
+            sources: [
+              cite('c1-s1', QUOTE_A, { stance: 'MOTSAGER' }),
+              cite('c1-s2', QUOTE_B, { stance: 'NYANSERAR' }),
+            ],
+          }),
+        ],
+      },
+    });
+    const { response } = await run(backend, twoPages());
+    expect(response.claims[0]?.sources.map((source) => source.stance)).toEqual(['MOTSAGER', 'NYANSERAR']);
+  });
+});
+
+describe('källtyp och roll bestäms av proxyn', () => {
+  it('"faktagranskare" på en okänd domän blir journalistik, och ett partis webbplats blir partskälla', async () => {
+    const parties = [
+      'https://www.socialdemokraterna.se/nyheter/befolkning',
+      'https://moderaterna.se/nyheter/befolkning',
+    ];
+    const backend = fakeBackend({
+      discover: discovery([{ claim: CLAIM, urls: [URL_B, ...parties] }]),
+      assess: {
+        assessments: [
+          assessment('c1', {
+            sources: [
+              cite('c1-s1', QUOTE_B, { tier: 'FAKTAGRANSKARE' }),
+              cite('c1-s2', QUOTE_A, { tier: 'LAG_MYNDIGHET_DOMSTOL', role: 'OBEROENDE_VERIFIERING' }),
+              cite('c1-s3', QUOTE_A, { tier: 'FAKTAGRANSKARE', role: 'PRIMARKALLA' }),
+            ],
+          }),
+        ],
+      },
+    });
+    const fetcher = fakeFetcher({
+      [URL_B]: opened(URL_B, TEXT_B),
+      [parties[0]!]: opened(parties[0]!, TEXT_A),
+      [parties[1]!]: opened(parties[1]!, TEXT_A),
+    });
+    const { response } = await run(backend, fetcher);
+    expect(response.claims[0]?.sources.map((source) => [source.tier, source.role])).toEqual([
+      ['JOURNALISTIK', 'OBEROENDE_VERIFIERING'],
+      ['OVRIGT', 'PARTSKALLA'],
+      ['JOURNALISTIK', 'PARTSKALLA'],
+    ]);
+    // Partiernas egna sidor kan inte ensamma bära slutsatsen, och en ensam tidning räcker inte.
+    const outcome = await throughExtension(response);
+    expect(outcome.ok && outcome.result.claims[0]).toMatchObject({
+      verdict: 'OBESTYRKT',
+      originalVerdict: 'BELAGT',
+    });
+  });
+});
+
+describe('proxyns svar håller alltid tilläggets schema', () => {
+  it('en förklaring som blir tom efter rensning ersätts med en hänvisning till källorna', async () => {
+    const backend = fakeBackend({
+      discover: discovery([{ claim: CLAIM, urls: [URL_A, URL_B] }]),
+      assess: {
+        assessments: [{ ...supported(), explanation: '\u200B\u200B \u202E', confidenceReason: '\u200B' }],
+      },
+    });
+    const { response } = await run(backend, twoPages());
+    expect(response.claims[0]?.explanation).toBe(NOTES.noExplanation.sv);
+    expect(response.claims[0]?.confidenceReason).toBe(NO_EVIDENCE.reason.sv);
+    expect(validate(ProviderResponseSchema, response)).not.toBeNull();
+  });
+
+  it('ett svar som tillägget skulle underkänna stoppas redan i proxyn', async () => {
+    const backend = fakeBackend({
+      discover: discovery([{ claim: CLAIM, urls: [URL_A] }]),
+      assess: { assessments: [assessment('c1', { sources: [cite('c1-s1', QUOTE_A)] })] },
+    });
+    // En sidhämtare som lämnar en ogiltig tidsstämpel: källan vore ogiltig i tillägget.
+    const fetcher = fakeFetcher({ [URL_A]: opened(URL_A, TEXT_A, { retrievedAt: 'i går' }) });
+    await expect(run(backend, fetcher)).rejects.toMatchObject({ code: 'UPSTREAM_INVALID' });
   });
 });

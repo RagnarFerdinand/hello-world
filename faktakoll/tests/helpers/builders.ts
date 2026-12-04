@@ -22,14 +22,17 @@ export function source(overrides: Partial<ProviderSource> = {}): ProviderSource 
     accessStatus: 'OPPNAD',
     stance: 'STODER',
     userGenerated: false,
-    quote: 'Ett ordagrant utdrag ur den syntetiska källan.',
+    // Varje källa har ett eget utdrag: två källor med exakt samma utdrag räknas som en.
+    quote: `Ett ordagrant utdrag ur den syntetiska källan nummer ${counter}.`,
     ...overrides,
   };
 }
 
 export function claim(overrides: Partial<ProviderClaim> = {}): ProviderClaim {
   return {
-    claim: 'Ett syntetiskt sakpåstående om Exempelköping.',
+    // Samma text som SV.correct i tests/fixtures/samples.ts: ett påstående ska
+    // stå ordagrant i den markerade texten.
+    claim: 'Exempelköpings kommun hade 52 300 invånare vid utgången av 2023.',
     kind: 'SAKPASTAENDE',
     verdict: 'BELAGT',
     explanation: 'Källorna anger samma uppgift som påståendet.',

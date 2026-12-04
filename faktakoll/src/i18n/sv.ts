@@ -16,6 +16,8 @@ export interface Messages {
   modeDemo: string;
   modeDemoExplain: string;
   modeProxy: string;
+  machineNotice: string;
+  machineBadge: string;
   idleTitle: string;
   idleBody: string;
   idlePrivacy: string;
@@ -68,6 +70,11 @@ export interface Messages {
   userGenerated: string;
   adjusted: string;
   rejectedExplanation: string;
+  adjustedExplanation: string;
+  seeSources: string;
+  stanceCaveat: string;
+  publisherFromPage: string;
+  retry: string;
   noReason: string;
   syntheticTag: string;
   clipboardHeader: string;
@@ -92,6 +99,7 @@ export interface Messages {
   originIntro: string;
   originPick: string;
   originPickHelp: string;
+  originFile: string;
   originResult: string;
   originSignals: string;
   originNoSignals: string;
@@ -137,6 +145,8 @@ export interface Messages {
   optTest: string;
   optTestOk: string;
   optTestFail: string;
+  optTestForbidden: string;
+  optSaveFailed: string;
   optExtensionId: string;
   optExtensionIdHelp: string;
   optPrivacyTitle: string;
@@ -149,7 +159,9 @@ export const sv: Messages = {
   modeDemo: 'Demoläge – syntetiska testdata',
   modeDemoExplain:
     'Demoläget använder påhittade exempeldata om den fiktiva orten Exempelköping. Inga riktiga källor har kontrollerats och ingenting lämnar din dator.',
-  modeProxy: 'Lokal proxy',
+  modeProxy: 'AI-granskning via lokal proxy',
+  machineNotice: 'Maskinellt framtagen bedömning – kan innehålla fel. Kontrollera källorna själv.',
+  machineBadge: 'Maskinell bedömning – inte ett facit.',
   idleTitle: 'Markera text och högerklicka',
   idleBody:
     'Markera text på en webbsida, högerklicka och välj ”Faktagranska markerad text”. Resultatet visas här.',
@@ -163,25 +175,26 @@ export const sv: Messages = {
   settings: 'Inställningar',
   consentTitle: 'Skicka markerad text för granskning?',
   consentBody:
-    'Följande skickas till din lokala proxy på {url} och därifrån till den AI-tjänst som proxyn är inställd på:',
-  consentWhat: 'den markerade texten ({count} tecken)',
+    'Följande skickas till din lokala proxy på {url} och därifrån vidare till den externa AI-tjänst som proxyn är inställd på. Texten lämnar alltså din dator:',
+  consentWhat: 'hela den markerade texten nedan ({count} tecken)',
   consentLang: 'vilket språk svaret ska ha',
-  consentNot: 'Inget annat skickas – inte sidans adress, inte resten av sidan, inga kakor.',
-  consentPreview: 'Text som skickas',
+  consentNot:
+    'Inget om webbsidan skickas – inte adressen, inte resten av sidan, inga kakor. Utöver texten och språket skickas bara tekniska fält (formatversion och ett slumpat id).',
+  consentPreview: 'Text som skickas (hela texten)',
   consentSend: 'Skicka och granska',
   inputTruncated: 'Markeringen är {original} tecken. Endast de första {analyzed} tecknen har granskats.',
   summaryOne: '1 uttalande · kontrollen genomfördes {time}',
   summaryMany: '{count} uttalanden · kontrollen genomfördes {time}',
-  claimHeading: 'Påstående {n} av {total}',
+  claimHeading: 'Uttalande {n} av {total}',
   labelClaim: 'Påstående',
   labelVerdict: 'Bedömning',
   labelKind: 'Typ av uttalande',
-  labelExplanation: 'Förklaring',
+  labelExplanation: 'Vad källorna visar (maskinell sammanfattning)',
   labelFor: 'Vad som talar för',
   labelAgainst: 'Vad som talar emot eller nyanserar',
   labelUncertain: 'Osäkerheter',
   labelSources: 'Källor',
-  labelConfidence: 'Säkerhetsgrad',
+  labelConfidence: 'Säkerhet i bedömningen',
   labelDetails: 'Mer om bedömningen',
   labelAutoChecks: 'Automatiska kontroller',
   noneListed: 'Inget angivet.',
@@ -206,8 +219,14 @@ export const sv: Messages = {
   userGenerated: 'Användargenererat innehåll',
   adjusted: 'Bedömningen har justerats automatiskt från ”{from}” eftersom underlaget inte motiverade den.',
   rejectedExplanation:
-    'Det maskinella svaret innehöll omdömen om en person eller dess motiv och har därför underkänts. Faktakoll bedömer påståenden, inte personer.',
-  noReason: 'Se de automatiska kontrollerna under ”Visa mer”.',
+    'Det maskinella svaret innehöll omdömen om en person eller personens motiv och har därför underkänts. Faktakoll bedömer påståenden, inte personer.',
+  adjustedExplanation:
+    'Det maskinella svarets förklaring visas inte, eftersom den inte stämde med de automatiska kontrollerna. Se kontrollerna och källorna nedan.',
+  seeSources: 'Minst en öppnad källa motsäger eller nyanserar påståendet – se källistan.',
+  stanceCaveat: 'maskinell tolkning av utdraget',
+  publisherFromPage: 'Utgivarnamnet kommer från sidan själv',
+  retry: 'Försök igen',
+  noReason: 'Ingen motivering visas. Se de automatiska kontrollerna under ”Visa mer”.',
   syntheticTag: 'DEMOLÄGE: syntetiska testdata, inga riktiga källor har kontrollerats.',
   clipboardHeader: 'FAKTARUTA – maskinellt framtagen, kontrollera källorna själv',
   producedBy: 'Framtagen med Faktakoll {version}',
@@ -234,6 +253,7 @@ export const sv: Messages = {
     'Kontrollera vilken ursprungsinformation som finns inbäddad i en bildfil. Filen läses lokalt i webbläsaren och skickas inte någonstans.',
   originPick: 'Välj bildfil (JPEG, PNG eller WebP)',
   originPickHelp: 'Spara bilden från sidan och välj filen här.',
+  originFile: 'Analyserad fil: {name}',
   originResult: 'Resultat',
   originSignals: 'Det här hittades i filen',
   originNoSignals: 'Ingen ursprungsinformation eller annan relevant metadata hittades i filen.',
@@ -294,14 +314,15 @@ export const sv: Messages = {
     INTE_KONTROLLERBART: 'INTE ETT KONTROLLERBART SAKPÅSTÅENDE',
   },
   verdictHelp: {
-    BELAGT: 'De öppnade källorna stöder påståendet och ingen bärande källa motsäger det.',
+    BELAGT:
+      'Minst två av varandra oberoende källor, eller en myndighets- eller statistikkälla, stöder påståendet och ingen bärande källa motsäger det.',
     DELVIS_BELAGT: 'Delar av påståendet har stöd i källorna, andra delar saknar stöd eller motsägs.',
     MISSVISANDE_UTAN_SAMMANHANG:
       'Uppgiften kan vara korrekt i sak men ger en skev bild utan sammanhang som källorna tillför.',
     MOTSAGS_AV_KALLOR: 'De öppnade källorna anger något annat än det som påstås.',
     OBESTYRKT:
       'Påståendet har inte kunnat bekräftas av oberoende, bärande källor, eller så är källorna oense.',
-    OTILLRACKLIGT_UNDERLAG: 'Otillräckligt underlag för bedömning. Det är bättre än en gissning.',
+    OTILLRACKLIGT_UNDERLAG: 'Otillräckligt underlag för bedömning. Faktakoll avstår hellre än gissar.',
     INTE_KONTROLLERBART:
       'Uttalandet är en åsikt, värdering, förutsägelse eller retorik och kan inte prövas mot källor.',
   },
@@ -338,7 +359,21 @@ export const sv: Messages = {
     NO_INDEPENDENT_SUPPORT:
       'Stödet kommer bara från källor som inte får bära en slutsats ensamma (partskälla eller användargenererat innehåll).',
     SOURCES_CONFLICT: 'Trovärdiga källor är oense. Båda sidor redovisas bland källorna.',
+    NOT_CORROBORATED:
+      'Bedömningen saknar oberoende bekräftelse. Det krävs en myndighets- eller statistikkälla, eller minst två av varandra oberoende källor som säger samma sak.',
+    NO_CONTEXT_SOURCE:
+      'Ingen bärande källa visar det sammanhang som etiketten ”missvisande utan sammanhang” förutsätter.',
     SINGLE_SOURCE: 'Bedömningen vilar på färre än två av varandra oberoende källor.',
+    STALE_SOURCES:
+      'De bärande källorna är äldre än den tid påståendet gäller och kan därför vara inaktuella.',
+    NO_CONFIRMED_TIER:
+      'Ingen bärande källa är en myndighet, officiell statistik eller etablerad faktagranskare enligt den fasta listan. Säkerheten kan därför inte vara hög.',
+    CLAIM_REPHRASED:
+      'Påståendet står inte ordagrant i den markerade texten utan är omformulerat maskinellt. Jämför med originaltexten.',
+    CLAIM_NOT_IN_SELECTION:
+      'Påståendet kunde inte återfinnas i den markerade texten och har därför inte bedömts.',
+    WORDING_REMOVED:
+      'Delar av det maskinella svaret har tagits bort eftersom de uttryckte tvärsäkerhet eller en påhittad sifferuppgift om säkerheten.',
     UNDATED_SOURCES:
       'De bärande källorna saknar publiceringsdatum, så tidsmässig relevans kan inte kontrolleras.',
     SOURCE_UNDATED: 'Minst en källa saknar publiceringsdatum.',
@@ -348,7 +383,8 @@ export const sv: Messages = {
     PARTY_SOURCE_LIMITED:
       'En parts egen webbplats kan visa vad parten har sagt eller beslutat, men inte ensam bevisa att partens beskrivning stämmer.',
     INVALID_SOURCE_REMOVED: 'Minst en källa hade ogiltig länk eller tidsuppgift och har tagits bort.',
-    SOURCES_TRIMMED: 'Källistan har kortats. Källor av varje hållning har behållits.',
+    SOURCES_TRIMMED:
+      'Källistan har kortats. Bedömningen bygger bara på de källor som visas; källor av varje hållning har behållits.',
     EXPLANATION_TRIMMED: 'Förklaringen har kortats. Hela texten finns nedan.',
     PERSONAL_JUDGEMENT_REJECTED: 'Svaret innehöll omdömen om person eller motiv och har underkänts.',
     CONFIDENCE_LOWERED: 'Säkerhetsgraden har sänkts automatiskt eftersom underlaget är begränsat.',
@@ -362,16 +398,17 @@ export const sv: Messages = {
     NETWORK:
       'Det gick inte att nå den lokala proxyn. Kontrollera att den är startad och att adressen i inställningarna stämmer.',
     RATE_LIMITED: 'För många förfrågningar på kort tid. Vänta en stund och försök igen.',
-    HTTP_ERROR: 'Proxyn svarade med ett fel (HTTP {status}).',
+    HTTP_ERROR: 'Proxyn svarade med ett fel (HTTP {status}). Se proxyns logg och försök igen.',
     INVALID_RESPONSE:
       'Svaret från tjänsten hade fel format och har därför inte visats. Ingen bedömning har gjorts.',
-    TOO_LARGE: 'Svaret från tjänsten var för stort och har därför inte visats.',
+    TOO_LARGE:
+      'Svaret från tjänsten var för stort och har därför inte visats. Markera ett kortare stycke och försök igen.',
     CONFIG: 'Proxyn är inte korrekt inställd. Kontrollera inställningarna och proxyns konfiguration.',
     FORBIDDEN:
-      'Proxyn godkände inte tillägget. Kontrollera att tilläggets ID är angivet i proxyns konfiguration.',
+      'Proxyn godkände inte tillägget. Kontrollera att tilläggets ursprung (visas i Inställningar) står i ALLOWED_ORIGINS i proxyns .env-fil och starta om proxyn.',
     UPSTREAM: 'AI-tjänsten bakom proxyn svarade med ett fel. Försök igen senare.',
     REFUSED: 'AI-tjänsten avböjde att behandla texten. Ingen bedömning har gjorts.',
-    INTERNAL: 'Ett oväntat fel inträffade. Ingen bedömning har gjorts.',
+    INTERNAL: 'Ett oväntat fel inträffade. Ingen bedömning har gjorts. Försök igen.',
   },
   optTitle: 'Inställningar för Faktakoll',
   optMode: 'Granskningsläge',
@@ -380,13 +417,13 @@ export const sv: Messages = {
     'Helt lokalt, utan nätverk och utan API-nyckel. Använder syntetiska testdata – inga riktiga källor kontrolleras.',
   optModeProxy: 'Lokal proxy',
   optModeProxyHelp:
-    'Den markerade texten skickas till en proxy som du själv kör på din dator. Proxyn håller API-nyckeln och söker och läser källor.',
+    'Den markerade texten skickas till en proxy som du själv kör på din dator och därifrån vidare till den externa AI-tjänst som proxyn är inställd på. Proxyn håller API-nyckeln och söker och läser källor på nätet.',
   optProxyUrl: 'Proxyns adress',
   optProxyUrlHelp:
     'Endast http://127.0.0.1 eller http://localhost med port, till exempel http://127.0.0.1:8787.',
   optProxyUrlInvalid: 'Ogiltig adress. Ange http://127.0.0.1:PORT eller http://localhost:PORT.',
   optConfirm: 'Fråga alltid innan markerad text skickas',
-  optConfirmHelp: 'Visar exakt vad som skickas och vart, och kräver ett klick för varje granskning.',
+  optConfirmHelp: 'Visar hela texten som skickas och vart, och kräver ett klick för varje granskning.',
   optTimeout: 'Tidsgräns i sekunder',
   optTimeoutInvalid: 'Ange ett heltal mellan {min} och {max}.',
   optDisplay: 'Visa resultatet i',
@@ -399,7 +436,10 @@ export const sv: Messages = {
   optResetDone: 'Standardinställningarna har återställts.',
   optTest: 'Testa anslutning',
   optTestOk: 'Proxyn svarar ({backend}).',
-  optTestFail: 'Ingen kontakt med proxyn på den angivna adressen.',
+  optTestFail: 'Ingen kontakt med proxyn på den angivna adressen. Kontrollera att proxyn är startad.',
+  optTestForbidden:
+    'Proxyn svarar men godkänner inte tillägget. Lägg till tilläggets ursprung i ALLOWED_ORIGINS och starta om proxyn.',
+  optSaveFailed: 'Inställningarna kunde inte sparas.',
   optExtensionId: 'Tilläggets ursprung',
   optExtensionIdHelp: 'Ange detta värde som ALLOWED_ORIGINS i proxyns .env-fil.',
   optPrivacyTitle: 'Integritet i korthet',
@@ -407,7 +447,7 @@ export const sv: Messages = {
     'Tillägget har ingen behörighet att läsa eller ändra webbsidor och kan inte publicera, kommentera eller gilla något.',
     'Det får bara den text du själv markerar, och först när du väljer kommandot i högerklicksmenyn.',
     'Markerad text sparas inte. Den hålls i minnet medan granskningen pågår och försvinner när panelen stängs eller rensas.',
-    'I demoläge lämnar ingenting din dator. I proxyläge skickas endast den markerade texten och önskat svarsspråk till din lokala proxy.',
+    'I demoläge lämnar ingenting din dator. I proxyläge skickas den markerade texten och önskat svarsspråk till din lokala proxy, som skickar dem vidare till en extern AI-tjänst och hämtar källsidor på nätet. Texten lämnar alltså din dator.',
     'Endast dina inställningar sparas, lokalt i webbläsaren.',
   ],
 };

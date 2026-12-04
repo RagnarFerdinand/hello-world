@@ -98,6 +98,64 @@ describe('systeminstruktionerna är fasta', () => {
   });
 });
 
+describe('politisk symmetri redan i det som skickas till modellen', () => {
+  const ACTORS = [
+    'Regeringen',
+    'Oppositionen',
+    'Parti A',
+    'Parti B',
+    'Vänsterblocket',
+    'Högerblocket',
+    'Statsministern',
+    'Oppositionsledaren',
+  ];
+  const mask = (text: string, actor: string): string => text.replaceAll(actor, '<AKTÖR>');
+
+  it('systeminstruktionerna beror inte på indata – de är samma text för varje avsändare', () => {
+    expect(new Set(ACTORS.map(() => discoverySystemPrompt(8, 3))).size).toBe(1);
+    expect(new Set(ACTORS.map(() => assessmentSystemPrompt())).size).toBe(1);
+    // Funktionerna tar inga argument som kan bära en avsändare.
+    expect(assessmentSystemPrompt.length).toBe(0);
+    expect(discoverySystemPrompt.length).toBe(2);
+  });
+
+  it('sökmeddelandet är identiskt för alla avsändare när namnet byts ut', () => {
+    const messages = ACTORS.map((actor) =>
+      mask(
+        discoveryUserMessage(
+          { text: `${actor} sänkte arbetslösheten till 6,1 procent under 2023.`, language: 'sv' },
+          NONCE,
+        ),
+        actor,
+      ),
+    );
+    expect(new Set(messages).size).toBe(1);
+    expect(messages[0]).toContain('<AKTÖR> sänkte arbetslösheten');
+  });
+
+  it('bedömningsmeddelandet är identiskt för alla avsändare när namnet byts ut', () => {
+    const messages = ACTORS.map((actor) =>
+      mask(
+        assessmentUserMessage(
+          assessInput(
+            { excerpt: `Arbetslösheten var 6,1 procent under 2023. ${actor} kommenterade siffran.` },
+            `${actor} sänkte arbetslösheten till 6,1 procent under 2023.`,
+          ),
+          NONCE,
+        ),
+        actor,
+      ),
+    );
+    expect(new Set(messages).size).toBe(1);
+  });
+
+  it('instruktionerna kräver samma metod oavsett avsändare och förbjuder omdömen om personer', () => {
+    const prompt = assessmentSystemPrompt();
+    expect(prompt).toMatch(/regardless of/i);
+    expect(prompt).toMatch(/motive|liar|person/i);
+  });
+});
+
 describe('opålitlig data ramas in med engångsvärde', () => {
   it('markeringen hamnar mellan taggar med engångsvärdet', () => {
     const message = discoveryUserMessage(

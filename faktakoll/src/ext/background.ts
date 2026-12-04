@@ -7,9 +7,15 @@
  * Service workern gör inga nätverksanrop, injicerar ingenting i webbsidor
  * och har ingen behörighet att läsa eller ändra sidinnehåll.
  */
-import { SETTINGS_KEY } from '../core/limits';
+import { LIMITS, SETTINGS_KEY } from '../core/limits';
 import { messages } from '../i18n';
-import { clearPending, storePending, type PendingTarget } from './pending';
+import {
+  clearPending,
+  clearPendingIfId,
+  clearStalePending,
+  storePending,
+  type PendingTarget,
+} from './pending';
 import { loadSettings } from './settings';
 
 const MENU_PREFIX = 'faktakoll-granska:';
@@ -21,17 +27,34 @@ function menuTarget(menuItemId: string | number): PendingTarget | null {
   return null;
 }
 
-async function registerMenu(): Promise<void> {
-  const settings = await loadSettings();
-  await chrome.contextMenus.removeAll();
-  chrome.contextMenus.create(
-    {
-      id: `${MENU_PREFIX}${settings.display}`,
-      title: messages(settings.uiLanguage).menuTitle,
-      contexts: ['selection'],
-    },
-    () => void chrome.runtime.lastError,
-  );
+let menuQueue: Promise<void> = Promise.resolve();
+
+/** Registrerar menyalternativet. Anropen körs i tur och ordning så att det aldrig blir två. */
+function registerMenu(): Promise<void> {
+  menuQueue = menuQueue
+    .then(async () => {
+      const settings = await loadSettings();
+      await chrome.contextMenus.removeAll();
+      chrome.contextMenus.create(
+        {
+          id: `${MENU_PREFIX}${settings.display}`,
+          title: messages(settings.uiLanguage).menuTitle,
+          contexts: ['selection'],
+        },
+        () => void chrome.runtime.lastError,
+      );
+    })
+    .catch(() => undefined);
+  return menuQueue;
+}
+
+/**
+ * Den markerade texten får inte bli liggande om ingen panel hämtar den.
+ * Tidtagningen gäller så länge service workern lever; stängs den av dessförinnan
+ * rensas posten nästa gång den startar (clearStalePending nedan).
+ */
+function expireLater(id: string): void {
+  setTimeout(() => void clearPendingIfId(id).catch(() => undefined), LIMITS.pendingMaxAgeMs);
 }
 
 function openSidePanel(tab: chrome.tabs.Tab | undefined): Promise<boolean> {
@@ -78,12 +101,17 @@ async function handOver(
 ): Promise<void> {
   const windowId = tab?.windowId !== undefined && tab.windowId >= 0 ? tab.windowId : null;
   try {
-    if (target === 'sidepanel') {
-      await storePending(selection, 'sidepanel', windowId);
+    // Utan ett riktigt fönster (till exempel en markering inne i sidopanelen)
+    // kan sidopanelen inte öppnas. Då skrivs ingen post för den – annars
+    // skulle en redan öppen panel och det nya fönstret båda ta emot texten.
+    if (target === 'sidepanel' && windowId !== null) {
+      const pending = await storePending(selection, 'sidepanel', windowId);
+      expireLater(pending.id);
       if (await panelOpened) return;
     }
     // Sidopanelen saknas eller gick inte att öppna: använd ett eget fönster.
-    await storePending(selection, 'window', null);
+    const pending = await storePending(selection, 'window', null);
+    expireLater(pending.id);
     if (!(await openWindow())) await clearPending();
   } catch {
     await clearPending().catch(() => undefined);
@@ -96,6 +124,9 @@ chrome.contextMenus.onClicked.addListener((info, tab) => {
   const panelOpened = target === 'sidepanel' ? openSidePanel(tab) : Promise.resolve(false);
   void handOver(typeof info.selectionText === 'string' ? info.selectionText : '', target, tab, panelOpened);
 });
+
+// Varje gång service workern startar: släng en post som blivit för gammal.
+void clearStalePending().catch(() => undefined);
 
 chrome.runtime.onInstalled.addListener(() => {
   void clearPending().catch(() => undefined);

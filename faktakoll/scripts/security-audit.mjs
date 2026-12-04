@@ -1,5 +1,6 @@
 // Statisk säkerhetsgranskning av källkod, byggt tillägg och repository.
 // Kontrollerar det som går att kontrollera maskinellt; se SECURITY.md för resten.
+import { execFileSync } from 'node:child_process';
 import { readdir, readFile, stat } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -229,10 +230,47 @@ if (distJs.length === 0) {
   }
   report(hits.length === 0, `Inga hemligheter hittades i ${all.length} textfiler`, hits);
 
+  // Det byggda tillägget är det som distribueras: sök nyckelliknande strängar
+  // och spår av proxykod även där.
+  const builtHits = [];
+  for (const pattern of secretPatterns) builtHits.push(...(await grep(distJs, pattern)));
+  builtHits.push(
+    ...(await grep(
+      distJs,
+      /\bnode:[a-z_/]+|\bcreateServer\b|\bprocess\.env\b|api\.anthropic\.com|@anthropic-ai/,
+    )),
+  );
+  report(
+    distJs.length > 0 && builtHits.length === 0,
+    `Det byggda tillägget (${distJs.length} filer) innehåller varken nyckelliknande strängar eller proxykod`,
+    builtHits,
+  );
+
+  // Den väntande markeringen ligger i chrome.storage.session. Standardnivån
+  // gör den oåtkomlig för allt utom tilläggets egna sidor – så länge ingen kod
+  // ändrar nivån.
+  const accessHits = await grep(distJs, /setAccessLevel|UNTRUSTED_CONTEXTS/);
+  report(
+    accessHits.length === 0,
+    'Åtkomstnivån för sessionslagringen ändras aldrig (ingen setAccessLevel i bygget)',
+    accessHits,
+  );
+
+  // En egen .env är tillåten (README ber användaren skapa den) – men den får
+  // aldrig vara versionshanterad.
   const envFiles = (await readdir(root)).filter(
     (name) => /^\.env(\..+)?$/.test(name) && name !== '.env.example',
   );
-  report(envFiles.length === 0, 'Ingen .env-fil finns i projektmappen (bara .env.example)', envFiles);
+  const tracked = [];
+  for (const name of envFiles) {
+    try {
+      execFileSync('git', ['ls-files', '--error-unmatch', name], { cwd: root, stdio: 'ignore' });
+      tracked.push(name);
+    } catch {
+      // inte versionshanterad – som det ska vara
+    }
+  }
+  report(tracked.length === 0, 'Ingen .env-fil är versionshanterad (bara .env.example)', tracked);
   const gitignore = await read(path.join(root, '.gitignore'));
   report(
     /^\.env$/m.test(gitignore) && /^!\.env\.example$/m.test(gitignore),
