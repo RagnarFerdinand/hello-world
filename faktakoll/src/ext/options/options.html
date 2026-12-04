@@ -1,0 +1,110 @@
+<!doctype html>
+<html lang="sv">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="color-scheme" content="light dark" />
+    <title>Inställningar för Faktakoll</title>
+    <link rel="stylesheet" href="panel.css" />
+    <link rel="stylesheet" href="options.css" />
+  </head>
+  <body>
+    <main>
+      <h1 id="title">Inställningar för Faktakoll</h1>
+      <form id="form" novalidate>
+        <fieldset>
+          <legend id="legend-mode">Granskningsläge</legend>
+          <div class="choice">
+            <input
+              type="radio"
+              name="providerMode"
+              id="mode-mock"
+              value="mock"
+              aria-describedby="mode-mock-help"
+            />
+            <label for="mode-mock" id="label-mode-mock">Demoläge (standard)</label>
+            <p class="muted" id="mode-mock-help"></p>
+          </div>
+          <div class="choice">
+            <input
+              type="radio"
+              name="providerMode"
+              id="mode-proxy"
+              value="proxy"
+              aria-describedby="mode-proxy-help"
+            />
+            <label for="mode-proxy" id="label-mode-proxy">Lokal proxy</label>
+            <p class="muted" id="mode-proxy-help"></p>
+          </div>
+        </fieldset>
+
+        <fieldset id="proxy-fields">
+          <legend id="legend-proxy">Lokal proxy</legend>
+          <label for="proxyUrl" id="label-proxyUrl">Proxyns adress</label>
+          <input
+            type="text"
+            id="proxyUrl"
+            name="proxyUrl"
+            inputmode="url"
+            autocomplete="off"
+            spellcheck="false"
+            aria-describedby="proxyUrl-help proxyUrl-error"
+          />
+          <p class="muted" id="proxyUrl-help"></p>
+          <p class="error" id="proxyUrl-error" role="alert"></p>
+          <div class="actions">
+            <button type="button" id="test">Testa anslutning</button>
+            <span id="test-result" role="status" aria-live="polite"></span>
+          </div>
+          <div class="choice">
+            <input
+              type="checkbox"
+              id="confirmBeforeSend"
+              name="confirmBeforeSend"
+              aria-describedby="confirm-help"
+            />
+            <label for="confirmBeforeSend" id="label-confirm">Fråga alltid innan markerad text skickas</label>
+            <p class="muted" id="confirm-help"></p>
+          </div>
+          <label for="timeoutSeconds" id="label-timeout">Tidsgräns i sekunder</label>
+          <input
+            type="number"
+            id="timeoutSeconds"
+            name="timeoutSeconds"
+            inputmode="numeric"
+            aria-describedby="timeout-error"
+          />
+          <p class="error" id="timeout-error" role="alert"></p>
+          <p><strong id="label-origin">Tilläggets ursprung</strong>: <code id="extension-origin"></code></p>
+          <p class="muted" id="origin-help"></p>
+        </fieldset>
+
+        <fieldset>
+          <legend id="legend-display">Visa resultatet i</legend>
+          <label for="display" class="visually-hidden" id="label-display">Visa resultatet i</label>
+          <select id="display" name="display">
+            <option value="sidepanel" id="opt-sidepanel">Sidopanel</option>
+            <option value="window" id="opt-window">Eget fönster</option>
+          </select>
+          <label for="uiLanguage" id="label-language">Språk</label>
+          <select id="uiLanguage" name="uiLanguage">
+            <option value="sv">Svenska</option>
+            <option value="en">English</option>
+          </select>
+        </fieldset>
+
+        <div class="actions">
+          <button type="submit" class="primary" id="save">Spara</button>
+          <button type="button" id="reset">Återställ standard</button>
+          <span id="save-result" role="status" aria-live="polite"></span>
+        </div>
+      </form>
+
+      <section aria-labelledby="privacy-title">
+        <h2 id="privacy-title">Integritet i korthet</h2>
+        <ul id="privacy-list"></ul>
+      </section>
+    </main>
+    <script src="options.js"></script>
+  </body>
+</html>

@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Exempelköping News – synthetic test page</title>
+    <style>
+      body {
+        font-family: sans-serif;
+        max-width: 42rem;
+        margin: 2rem auto;
+        line-height: 1.5;
+      }
+      .notis {
+        background: #eee;
+        padding: 0.5rem;
+      }
+    </style>
+  </head>
+  <body>
+    <p class="notis">SYNTHETIC TEST PAGE. The town, the figures and the parties are made up.</p>
+    <header><h1>Exempelköping News</h1></header>
+    <main>
+      <article>
+        <h2>Population figures</h2>
+        <p id="correct">Exempelköping had 52,300 inhabitants at the end of 2023.</p>
+        <p id="false">Exempelköping had 75,000 inhabitants at the end of 2023.</p>
+        <p id="opinion">I think Exempelköping is the most beautiful town in Sweden.</p>
+      </article>
+      <form id="comment" action="/publicera" method="post">
+        <label for="comment-text">Comment</label>
+        <textarea id="comment-text" name="text"></textarea>
+        <button id="publish" type="submit">Publish</button>
+      </form>
+    </main>
+    <script>
+      // Testsidans egen bokföring: allt som ändrar eller publicerar något räknas.
+      window.__events = { clicks: 0, submits: 0, inputs: 0, mutations: 0, messages: 0 };
+      document.addEventListener('submit', function (event) {
+        event.preventDefault();
+        window.__events.submits += 1;
+      });
+      document.addEventListener('input', function () {
+        window.__events.inputs += 1;
+      });
+      window.addEventListener('message', function () {
+        window.__events.messages += 1;
+      });
+      for (const button of document.querySelectorAll('button')) {
+        button.addEventListener('click', function () {
+          window.__events.clicks += 1;
+        });
+      }
+      new MutationObserver(function (list) {
+        window.__events.mutations += list.length;
+      }).observe(document.documentElement, {
+        subtree: true,
+        childList: true,
+        attributes: true,
+        characterData: true,
+      });
+    </script>
+  </body>
+</html>

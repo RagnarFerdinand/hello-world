@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="sv">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="color-scheme" content="light dark" />
+    <title>Faktakoll</title>
+    <link rel="stylesheet" href="panel.css" />
+  </head>
+  <body>
+    <header class="top">
+      <div class="top-row">
+        <h1>Faktakoll</h1>
+        <div class="top-actions">
+          <button id="clear" type="button" hidden>Rensa</button>
+          <button id="open-settings" type="button">Inställningar</button>
+        </div>
+      </div>
+      <p id="mode" class="mode"></p>
+      <p id="mode-help" class="muted" hidden></p>
+    </header>
+    <main id="main">
+      <p id="status" class="visually-hidden" role="status" aria-live="polite"></p>
+      <div id="view"></div>
+      <section id="origin" aria-label="Experimentellt"></section>
+    </main>
+    <dialog id="report-dialog" aria-labelledby="report-title"></dialog>
+    <script src="panel.js"></script>
+  </body>
+</html>
