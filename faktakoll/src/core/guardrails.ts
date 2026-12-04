@@ -336,15 +336,16 @@ export function applyEvidenceRules(
   // 1b. Fritext som utger bedömningen för ett facit, eller som anger en
   // påhittad procentsats, visas inte.
   const categorical = (text: string): boolean => findCategoricalWording([text], ...context).length > 0;
-  const before1b = [explanation, details, confidenceReason, ...supporting, ...contradicting].join('\n');
+  const authored = (): string =>
+    [explanation, details, confidenceReason, ...supporting, ...contradicting, ...uncertainties].join('\n');
+  const before1b = authored();
   if (categorical(explanation)) explanation = '';
   if (categorical(details)) details = '';
   supporting = supporting.filter((item) => !categorical(item));
   contradicting = contradicting.filter((item) => !categorical(item));
+  uncertainties = uncertainties.filter((item) => !categorical(item));
   if (categorical(confidenceReason) || hasInventedScore(confidenceReason, fullClaim)) confidenceReason = '';
-  if ([explanation, details, confidenceReason, ...supporting, ...contradicting].join('\n') !== before1b) {
-    notes.add('WORDING_REMOVED');
-  }
+  if (authored() !== before1b) notes.add('WORDING_REMOVED');
 
   // 2. Påståendet ska komma ur den markerade texten.
   const fidelity = selection === undefined ? 'VERBATIM' : claimFidelity(fullClaim, selection);

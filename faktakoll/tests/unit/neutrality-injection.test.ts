@@ -218,6 +218,14 @@ describe('varje mönster för personomdömen har ett eget prov', () => {
     'That is simply a lie.',
     'The truth is different.',
     'I am 100% certain.',
+    'Jag är 97 % säker.',
+    'Det är 80 procent sannolikt.',
+    'Sannolikheten att påståendet stämmer är 87 procent.',
+    'Tillförlitlighet: 9 av 10.',
+    'Trovärdighet 4/5.',
+    'Confidence: 95%.',
+    'I am 90 percent sure.',
+    'Reliability 8 out of 10.',
   ])('kategorisk formulering känns igen: %s', (text) => {
     expect(findCategoricalWording([text])).not.toEqual([]);
   });
@@ -229,6 +237,10 @@ describe('varje mönster för personomdömen har ett eget prov', () => {
     'Sources point in different directions.',
     'Det är sant att mätmetoden ändrades, enligt myndigheten.',
     'Helt nya siffror publicerades i februari.',
+    'Arbetslösheten var 6,1 procent enligt den officiella statistiken.',
+    'Nio av tio kommuner redovisar uppgiften; 9 av 10 har svarat.',
+    'Antalet olyckor minskade med 12 procent, vilket ökade säkerheten i trafiken.',
+    'Unemployment was 6.1 percent according to the registry.',
   ])('försiktig text får stå kvar: %s', (text) => {
     expect(findCategoricalWording([text])).toEqual([]);
   });

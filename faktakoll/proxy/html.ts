@@ -177,8 +177,10 @@ export function parseAttributes(tag: string): Map<string, string> {
   return attrs;
 }
 
+// Vanliga sätt att dölja text med en inline-stil: inte visad, osynlig,
+// nollstor, genomskinlig, bortklippt eller flyttad långt utanför sidan.
 const HIDING_STYLE =
-  /(?:^|;)\s*(?:display\s*:\s*none|visibility\s*:\s*(?:hidden|collapse)|font-size\s*:\s*0(?:px|em|rem|pt|%)?|opacity\s*:\s*0(?:\.0+)?)\s*(?:!important\s*)?(?:;|$)/i;
+  /(?:^|;)\s*(?:display\s*:\s*none|visibility\s*:\s*(?:hidden|collapse)|font-size\s*:\s*0(?:px|em|rem|pt|%)?|opacity\s*:\s*0(?:\.0+)?|(?:max-)?(?:height|width)\s*:\s*0(?:px|em|rem|%)?|color\s*:\s*transparent|clip(?:-path)?\s*:\s*(?:rect\(\s*0[^)]{0,40}\)|inset\(\s*(?:50|100)%[^)]{0,40}\))|(?:left|top|text-indent|margin-left|margin-top)\s*:\s*-\d{3,}(?:\.\d+)?(?:px|em|rem|%)?)\s*(?:!important\s*)?(?:;|$)/i;
 
 /** Sant om taggen själv säger att elementet inte visas för en läsare. */
 function hidesContent(attrs: Map<string, string>): boolean {

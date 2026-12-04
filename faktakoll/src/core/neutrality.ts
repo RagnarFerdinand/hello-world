@@ -59,6 +59,10 @@ const CATEGORICAL_WORDING: RegExp[] = [
   /\b(?:proven|definitely|certainly|obviously|completely|simply) (?:true|false|wrong|correct|a lie)\b/,
   /\bthe truth is\b/,
   /\b(?:100|hundred) ?(?:%|percent|per cent) (?:certain|sure|true|false)/,
+  // Säkerhet uttryckt som procentsats eller poäng är alltid påhittad: faktarutan
+  // anger bara Hög, Medel eller Låg.
+  /\b\d{1,3}(?:[.,]\d+)? ?(?:%|procent|percent|per cent) (?:säker|säkert|sannolik|sannolikt|sannolikhet|certain|sure|confident|likely|probability|chance)\b/,
+  /\b(?:sannolikhet\w*|säkerhetsgrad\w*|tillförlitlighet\w*|trovärdighet\w*|probability|likelihood|confidence|certainty|reliability|credibility)\b[^.!?\d]{0,30}\d{1,3}(?:[.,]\d+)? ?(?:%|procent|percent|per cent|\/ ?(?:5|10|100)\b|(?:av|of|out of) (?:5|10|100)\b)/,
 ];
 
 /** Tar bort citerade avsnitt: det någon annan sagt är inte modellens omdöme. */

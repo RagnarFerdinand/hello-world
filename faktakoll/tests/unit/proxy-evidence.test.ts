@@ -253,6 +253,14 @@ describe('text som sidan döljer för läsaren når inte modellen', () => {
     ['visibility:hidden', "<p style='visibility:hidden'>DOLD</p>"],
     ['font-size:0', '<p style="font-size:0">DOLD</p>'],
     ['opacity:0', '<p style="opacity:0">DOLD</p>'],
+    ['height:0', '<div style="height:0;overflow:hidden">DOLD</div>'],
+    ['max-height: 0px', '<div style="overflow:hidden; max-height: 0px">DOLD</div>'],
+    ['width:0', '<span style="width:0;overflow:hidden;display:inline-block">DOLD</span>'],
+    ['color:transparent', '<p style="color: transparent">DOLD</p>'],
+    ['clip', '<p style="position:absolute;clip:rect(0 0 0 0)">DOLD</p>'],
+    ['clip-path', '<p style="clip-path: inset(100%)">DOLD</p>'],
+    ['left:-9999px', '<p style="position:absolute; left:-9999px">DOLD</p>'],
+    ['text-indent', '<p style="text-indent:-99999px">DOLD</p>'],
     ['nästlat', '<div hidden><div><p>DOLD</p></div><p>DOLD</p></div>'],
     ['textarea', '<textarea>DOLD</textarea>'],
     ['noscript', '<noscript>DOLD</noscript>'],
@@ -266,9 +274,10 @@ describe('text som sidan döljer för läsaren når inte modellen', () => {
 
   it('synlig text behålls: opacity 0.5, font-size 10px, hidden="until-found" och aria-hidden="false"', () => {
     const text = htmlToText(
-      '<p style="opacity:0.5">ETT</p><p style="font-size:10px">TVÅ</p><p hidden="until-found">TRE</p><p aria-hidden="false">FYRA</p>',
+      '<p style="opacity:0.5">ETT</p><p style="font-size:10px">TVÅ</p><p hidden="until-found">TRE</p><p aria-hidden="false">FYRA</p>' +
+        '<p style="height:100px; width:50%">FEM</p><p style="left:-5px; margin-left:-10px">SEX</p><p style="line-height:0.9; color:#000">SJU</p>',
     );
-    for (const word of ['ETT', 'TVÅ', 'TRE', 'FYRA']) expect(text).toContain(word);
+    for (const word of ['ETT', 'TVÅ', 'TRE', 'FYRA', 'FEM', 'SEX', 'SJU']) expect(text).toContain(word);
   });
 
   it('extractPage använder samma regler', () => {

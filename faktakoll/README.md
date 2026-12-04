@@ -111,12 +111,14 @@ Innan något skickas visar tillägget exakt vad som skickas och ber om bekräfte
 | `ANTHROPIC_FALLBACKS`     | `on`              | Reservmodell, se nedan.                                                   |
 | `MAX_SEARCHES`            | `8`               | Högsta antal webbsökningar per granskning.                                |
 | `REQUESTS_PER_MINUTE`     | `6`               | Högsta antal granskningar per minut.                                      |
-| `REQUEST_TIMEOUT_SECONDS` | `240`             | Total tidsgräns för en granskning.                                        |
+| `REQUEST_TIMEOUT_SECONDS` | `170`             | Total tidsgräns för en granskning. Håll den under tilläggets (180 s).     |
 | `FETCH_TIMEOUT_SECONDS`   | `10`              | Tidsgräns för att hämta en källsida.                                      |
 | `MAX_PAGES_PER_CLAIM`     | `3`               | Högsta antal källsidor som hämtas per påstående.                          |
 | `MAX_PAGES_TOTAL`         | `10`              | Högsta antal källsidor per granskning.                                    |
 | `AUTHORITY_DOMAINS`       | (tom)             | Extra domäner som ska räknas som myndighet eller officiell statistik.     |
 | `SOURCE_URL_POLICY`       | `search-results`  | `search-results`: bara adresser som sökningen själv returnerade hämtas.   |
+
+**Ändra inte `SOURCE_URL_POLICY` i onödan.** Värdet `any-public` låter språkmodellen själv välja vilka publika adresser som hämtas. Då försvinner ett skydd mot styrförsök: en text kan få modellen att peka ut en sida som angriparen kontrollerar. Använd bara standardvärdet om du inte har ett särskilt skäl.
 
 **Reservmodell.** Med `ANTHROPIC_FALLBACKS=on` (standard) får API:t köra om en förfrågan på en annan modell om den första avböjer. Sätt `off` om du vill att bara den valda modellen används.
 

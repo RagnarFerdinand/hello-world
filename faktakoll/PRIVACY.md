@@ -14,11 +14,11 @@ Det enda tillägget får från en sida är den markerade texten, som webbläsare
 
 ## Vad som lagras
 
-| Uppgift            | Var                                    | Hur länge                                                                                          |
-| ------------------ | -------------------------------------- | -------------------------------------------------------------------------------------------------- |
-| Dina inställningar | `chrome.storage.local`, på din dator   | Tills du ändrar eller återställer dem                                                              |
-| Markerad text      | `chrome.storage.session` (bara minnet) | Raderas i samma stund som panelen hämtar den; senast efter 2 minuter eller när webbläsaren startas |
-| Resultat           | Panelens minne                         | Tills du rensar, gör en ny granskning eller stänger panelen                                        |
+| Uppgift            | Var                                    | Hur länge                                                                                                 |
+| ------------------ | -------------------------------------- | --------------------------------------------------------------------------------------------------------- |
+| Dina inställningar | `chrome.storage.local`, på din dator   | Tills du ändrar eller återställer dem                                                                     |
+| Markerad text      | `chrome.storage.session` (bara minnet) | Raderas när panelen hämtar den. Hämtas den inte raderas den efter 2 minuter, eller när webbläsaren stängs |
+| Resultat           | Panelens minne                         | Tills du rensar, gör en ny granskning eller stänger panelen                                               |
 
 Markerad text och resultat skrivs aldrig till disk. Inställningarna innehåller: läge (demo eller proxy), proxyns adress, om bekräftelse ska visas, tidsgräns, visningssätt och språk. Ingen nyckel, ingen text.
 
@@ -32,7 +32,7 @@ Ingenting. Demoläget gör inga nätverksanrop.
 
 ### Proxyläge
 
-Först visas en bekräftelse med exakt vad som skickas. När du godkänner sker följande:
+Först visas en bekräftelse med vart texten skickas och hela den text som skickas, i en ruta som går att rulla. När du godkänner sker följande:
 
 **1. Tillägget → din lokala proxy** (`http://127.0.0.1:<port>/v1/fact-check`, stannar på datorn)
 
@@ -45,7 +45,7 @@ Först visas en bekräftelse med exakt vad som skickas. När du godkänner sker 
 }
 ```
 
-Inget annat: inte sidans adress, inte sidans titel, inte resten av sidan, inga kakor, ingen referrer.
+Inget annat: inte sidans adress, inte sidans titel, inte resten av sidan, inga kakor, ingen referrer. Fälten `schemaVersion` och `requestId` är tekniska; `requestId` slumpas för varje granskning och säger ingenting om dig.
 
 **2. Proxyn → Anthropics API** (`api.anthropic.com`, lämnar datorn)
 
@@ -57,7 +57,7 @@ Hur Anthropic behandlar uppgifterna styrs av ditt avtal med dem.
 
 **3. Proxyn → källsidorna** (lämnar datorn)
 
-Proxyn hämtar de sidor som sökningen pekat ut, med vanliga `GET`-anrop. Webbplatsen ser då proxyns IP-adress (din) och en tydlig `User-Agent` som säger att det är Faktakoll. Inga kakor, ingen inloggning, ingen referrer, och **ingenting av den markerade texten** skickas till källsidorna. Sidor som kräver inloggning hämtas inte.
+Proxyn hämtar de sidor som sökningen pekat ut, med vanliga `GET`-anrop. Webbplatsen ser då din IP-adress och en tydlig `User-Agent` som säger att det är Faktakoll. Vilka sidor som hämtas kan i sig antyda vad den granskade texten handlar om. Inga kakor, ingen inloggning, ingen referrer, och **ingenting av den markerade texten** skickas till källsidorna. Sidor som kräver inloggning hämtas inte.
 
 ### Proxyns loggar
 
