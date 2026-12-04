@@ -61,7 +61,7 @@ Proxyn hämtar de sidor som sökningen pekat ut, med vanliga `GET`-anrop. Webbpl
 
 ### Proxyns loggar
 
-Proxyn skriver en rad per anrop till terminalen. Raden innehåller bara tekniska uppgifter: tidpunkt, väg, statuskod, tidsåtgång, **textens längd** och antal påståenden, sidor och källor. Aldrig själva texten, påståendena, källadresserna eller sidinnehållet.
+Proxyn skriver en rad per anrop till terminalen. Raden innehåller bara tekniska uppgifter: tidpunkt, väg, statuskod, tidsåtgång, **textens längd** och rena antal (påståenden, öppnade och misslyckade sidor, strukna källhänvisningar). Aldrig själva texten, påståendena, källadresserna eller sidinnehållet.
 
 ## Funktionen för bilders ursprung
 
